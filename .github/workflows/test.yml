@@ -1,0 +1,42 @@
+name: テスト
+# PR と main への push で、GAS のテストと見本モードの画面テストを流す。Google の鍵は使わない。
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  gas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: GAS のテスト（Google の代わりの見本で動かす）
+        run: node tests/gas_test.js
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Playwright を入れる
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: 見本モードで画面を通しで動かす
+        run: |
+          python3 -m http.server 8765 >/dev/null 2>&1 &
+          sleep 2
+          fail=0
+          for t in tests/ui_*.py; do
+            echo "== $t"
+            out=$(timeout 300 python3 "$t" 2>&1) || { echo "$out" | tail -20; fail=1; continue; }
+            echo "$out" | tail -3
+            # テストは「…: True/False」と出す。False は知らせとして出す（日付で変わる物があるので止めない）
+            echo "$out" | grep -n ': False' && echo "::warning file=$t::False の行があります"
+          done
+          exit $fail

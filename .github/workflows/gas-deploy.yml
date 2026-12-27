@@ -1,0 +1,55 @@
+name: GAS を入れる
+# gas/ が main に入ったら、人の承認（Environment「gas-production」の Required reviewers）を待ってから
+# テスト → clasp push → 今のデプロイを新しい版にする（URL は変わらない）。手順は docs/gas-deploy.md の A。
+# 鍵（CLASPRC_JSON）はアプリ専用の Google アカウントのもの。Environment の Secret にだけ置く。
+# リポジトリの Variables に GAS_DEPLOY=on を置くまでは走らない（承認の無い Environment が自動でできるのを防ぐ）。
+on:
+  push:
+    branches: [main]
+    paths: ['gas/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gas-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && vars.GAS_DEPLOY == 'on'
+    runs-on: ubuntu-latest
+    environment: gas-production
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 鍵と行き先がそろっているか
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          CLASP_SCRIPT_ID: ${{ secrets.CLASP_SCRIPT_ID }}
+          CLASP_DEPLOYMENT_ID: ${{ secrets.CLASP_DEPLOYMENT_ID }}
+        run: |
+          [ -n "$CLASPRC_JSON" ] && [ -n "$CLASP_SCRIPT_ID" ] && [ -n "$CLASP_DEPLOYMENT_ID" ] || { echo "Environment gas-production の Secret が足りません（docs/gas-deploy.md の A）"; exit 1; }
+      - name: GAS のテスト
+        run: node tests/gas_test.js
+      - name: clasp を入れる
+        run: npm i -g @google/clasp@3.4.1
+      - name: 入れて公開する
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          CLASP_SCRIPT_ID: ${{ secrets.CLASP_SCRIPT_ID }}
+          CLASP_DEPLOYMENT_ID: ${{ secrets.CLASP_DEPLOYMENT_ID }}
+        run: |
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          node -e 'const s=process.env.CLASP_SCRIPT_ID; if(!/^[A-Za-z0-9_-]{20,}$/.test(s)) process.exit(1); require("fs").writeFileSync(".clasp.json", JSON.stringify({scriptId:s, rootDir:"gas"}))' || { echo "CLASP_SCRIPT_ID の形が違います"; exit 1; }
+          API=$(grep -m1 -o 'API_VERSION = [0-9]*' gas/Code.gs | grep -o '[0-9]*$')
+          REV=$(git rev-parse --short HEAD)
+          clasp push -f
+          clasp update-deployment "$CLASP_DEPLOYMENT_ID" -d "API ${API} ${REV}"
+          echo "完了：API ${API}（${REV}）。新しいシート・列・権限がある変更なら、エディタで setup を1回実行してください。" >> "$GITHUB_STEP_SUMMARY"
+      - name: 鍵を消す
+        if: always()
+        run: rm -f "$HOME/.clasprc.json" .clasp.json
