@@ -25,7 +25,8 @@
 ## A：GitHub の承認ボタンで入れる
 準備（1回）：
 1. GitHub のリポジトリ →「Settings」→「Environments」→「New environment」→ 名前 `gas-production`（すでにあれば、それを開く）
-   - 「Required reviewers」にチェックし、承認する人（自分＝持ち主のアカウント）を入れる。「Prevent self-review」もオン → 保存
+   - 「Required reviewers」にチェックし、承認する人（自分＝持ち主のアカウント）を入れる → 保存
+   - 「Prevent self-review」はオンにしない（PR をマージするのも承認するのも持ち主なので、オンにすると誰も承認できなくなる。AI 用のアカウントは承認者に入れないので、これで AI は承認できない）
    - 「Deployment branches and tags」は「Selected branches」で `main` だけにする
 2. 同じ画面の「Environment secrets」に3つ足す（値は画面に貼るだけ。チャットや AI には渡さない）
    - `CLASPRC_JSON`：共通の準備4でできた `.clasprc.json` の中身を丸ごと
