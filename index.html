@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#DCE7FA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#060E1C" media="(prefers-color-scheme: dark)">
+<script>/* 見た目はガラス（v141、持ち主の決定。切り替えはやめた）。最初に描く前に付け、一瞬白く光らないようにする */document.documentElement.setAttribute('data-look','glass');</script>
 <meta name="color-scheme" content="light dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -59,6 +60,64 @@
 html,body{margin:0;background:var(--bg);-webkit-text-size-adjust:100%;overflow-x:clip}
 #top{overflow-x:clip;background:var(--bg);color:var(--label);font-family:var(--font);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
 body{overscroll-behavior-y:none;font-family:var(--font)}
+/* 見た目はガラス（v141〜。docs/design.md）：html[data-look="glass"]（head で必ず付ける）。中身のカードはぼかさない（重く、背景がなめらかなので見えない）。
+   透明度を下げる・ぼかし非対応の時は、下の規則で不透明（標準の塗り）に戻る */
+
+/* ① ガラス（v140 で強めた）：はっきりした色の地、半透明のカード（光る縁）、浮いた丸い下のタブ */
+html[data-look="glass"]{
+  --card-glass:rgba(255,255,255,.58);--glass-edge:0 0 0 .5px rgba(255,255,255,.7),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(0,0,0,.04);
+  --shadow-glass:0 8px 24px rgba(30,60,120,.12);--label2:#45474F;--label3:#5C5F68;--glass:rgba(249,251,255,.72);--glass-ground:#DCE7FA;--r-card:24px
+}
+@media (prefers-color-scheme:dark){html[data-look="glass"]{
+  --card-glass:rgba(28,34,52,.58);--glass-edge:0 0 0 .5px rgba(255,255,255,.12),inset 0 1px 0 rgba(255,255,255,.10),inset 0 -1px 0 rgba(0,0,0,.2);
+  --shadow-glass:0 8px 24px rgba(0,0,0,.35);--label2:#B8B8BE;--label3:#9A9AA2;--glass:rgba(16,22,34,.72);--glass-ground:#060E1C
+}}
+html[data-look="glass"],html[data-look="glass"] body,html[data-look="glass"] #top{background:transparent}
+html[data-look="glass"]::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--glass-ground)}
+html[data-look="glass"] [style*="background: var(--card)"]:not([role="dialog"]):not([role="dialog"] *):not([style*="var(--card)"] *),html[data-look="glass"] [style*="background:var(--card)"]:not([role="dialog"]):not([role="dialog"] *):not([style*="var(--card)"] *){background:var(--card-glass)!important;box-shadow:var(--glass-edge),var(--shadow-glass)!important}
+html[data-look="glass"] h2{font-weight:800!important;letter-spacing:-.01em}
+html[data-look="glass"] .tabbar{left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom));max-width:456px;padding:4px 8px;border-radius:28px;border:.5px solid rgba(255,255,255,.55);box-shadow:0 8px 24px rgba(20,40,90,.18)}
+html[data-look="glass"] .tabbar button{min-height:48px}
+html[data-look="glass"] #top{padding-bottom:calc(136px + env(safe-area-inset-bottom))!important}
+/* リキッドグラス（v142、持ち主「リキッドグラス感をもっと。後ろに何か置く？」。UXデザイナー役の P1 入り）：
+   後ろに漂う色の玉3つ（transform だけ、32〜40秒、動きは10vmaxまで。入力中・シートが開いている時は止める）。上の ::before の地は無地にした。
+   浮く層（タブバー・上のバー）は強いぼかし＋白いふち＋固定のつや。カードは透けを増やさず、ふちの光だけ。iPhone の Safari では後ろを曲げる表現は無い */
+.gbg{display:none}
+html[data-look="glass"] .gbg{display:block;position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;contain:strict}
+.gbg i{position:absolute;border-radius:50%;will-change:transform}
+.gbg i:nth-child(1){width:85vmax;height:85vmax;top:-32vmax;right:-32vmax;background:radial-gradient(closest-side,rgba(100,150,255,.45),rgba(100,150,255,0));animation:gb1 34s ease-in-out infinite alternate}
+.gbg i:nth-child(2){width:85vmax;height:85vmax;bottom:-36vmax;left:-36vmax;background:radial-gradient(closest-side,rgba(170,140,255,.42),rgba(170,140,255,0));animation:gb2 40s ease-in-out infinite alternate}
+.gbg i:nth-child(3){width:60vmax;height:60vmax;top:32%;left:-18vmax;background:radial-gradient(closest-side,rgba(90,205,215,.38),rgba(90,205,215,0));animation:gb3 32s ease-in-out infinite alternate}
+@media (prefers-color-scheme:dark){
+.gbg i:nth-child(1){background:radial-gradient(closest-side,rgba(30,80,170,.55),rgba(30,80,170,0))}
+.gbg i:nth-child(2){background:radial-gradient(closest-side,rgba(70,45,140,.52),rgba(70,45,140,0))}
+.gbg i:nth-child(3){background:radial-gradient(closest-side,rgba(15,95,115,.50),rgba(15,95,115,0))}}
+@keyframes gb1{to{transform:translate(-10vmax,9vmax) scale(1.08)}}
+@keyframes gb2{to{transform:translate(10vmax,-8vmax) scale(.94)}}
+@keyframes gb3{to{transform:translate(9vmax,-6vmax) scale(1.1)}}
+html:has(input:focus,textarea:focus,select:focus,[role="dialog"][aria-modal="true"][style*="translateY(0)"]) .gbg i{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.gbg i{animation:none}}
+html[data-look="glass"] .tabbar,html[data-look="glass"] .appbar{isolation:isolate;background:rgba(255,255,255,.58)!important;-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%)}
+html[data-look="glass"] .tabbar{border:.5px solid rgba(255,255,255,.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(0,0,0,.04),0 12px 32px rgba(20,40,90,.18)}
+html[data-look="glass"] .tabbar::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0) 50%)}
+html[data-look="glass"] .appbar{background:rgba(255,255,255,.66)!important;box-shadow:inset 0 -.5px 0 rgba(255,255,255,.6)}
+@media (prefers-color-scheme:dark){
+html[data-look="glass"] .tabbar,html[data-look="glass"] .appbar{background:rgba(22,26,36,.62)!important}
+html[data-look="glass"] .tabbar{border-color:rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -1px 0 rgba(0,0,0,.2),0 12px 32px rgba(0,0,0,.45)}
+html[data-look="glass"] .tabbar::before{background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 50%)}
+html[data-look="glass"] .appbar{box-shadow:inset 0 -.5px 0 rgba(255,255,255,.10)}}
+/* インフォグラフィック（v142）：100% の時にはじける点（--hl の1色） */
+[data-grow]{transform-origin:left center}
+.todo-row{display:flex;align-items:flex-start;gap:12px;min-height:44px;padding:8px 4px;margin:0 -4px;border:none;border-radius:10px;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer;transition:background .2s}
+.todo-row:active{background:rgba(255,255,255,.14)}
+[role="dialog"] .todo-row:active{background:var(--fill)}
+.burst{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:var(--hl);pointer-events:none}
+/* 透明度を下げる・ぼかしが使えない端末：ガラスをやめて不透明に戻す（v141 から切り替えは無い。iOS の Safari ではこの設定が効かないことがあり、その時はガラスのまま） */
+@media (prefers-reduced-transparency:reduce){html[data-look="glass"] [style*="background: var(--card)"]:not([role="dialog"]):not([role="dialog"] *):not([style*="var(--card)"] *),html[data-look="glass"] [style*="background:var(--card)"]:not([role="dialog"]):not([role="dialog"] *):not([style*="var(--card)"] *){background:var(--card)!important;box-shadow:var(--shadow-card)!important}html[data-look="glass"] .tabbar,html[data-look="glass"] .appbar{background:var(--card)!important}.gbg{display:none!important}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html[data-look="glass"] [style*="background: var(--card)"]:not([role="dialog"]):not([role="dialog"] *):not([style*="var(--card)"] *),html[data-look="glass"] [style*="background:var(--card)"]:not([role="dialog"]):not([role="dialog"] *):not([style*="var(--card)"] *){background:var(--card)!important;box-shadow:var(--shadow-card)!important}html[data-look="glass"] .tabbar,html[data-look="glass"] .appbar{background:var(--card)!important}.gbg{display:none!important}}
+
+.seg.seg-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.seg-2.seg-slide::before{width:calc((100% - 4px)/2)}
 *{-webkit-tap-highlight-color:transparent}
 #boot{min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:var(--font);color:var(--label2);font-size:15px}
 a{color:var(--accent)}
@@ -238,6 +297,7 @@ svg[viewBox="0 0 24 24"][fill="none"]{stroke-width:1.8;stroke-linecap:round;stro
 </style>
 </head>
 <body>
+<div class="gbg" aria-hidden="true"><i></i><i></i><i></i></div>
 <div id="ptr" aria-hidden="true"><i></i><span>引っぱって更新</span></div>
 <div id="app"><div id="boot">読み込んでいます…</div></div>
 <template id="tpl">
@@ -509,13 +569,13 @@ svg[viewBox="0 0 24 24"][fill="none"]{stroke-width:1.8;stroke-linecap:round;stro
     <button type="button" onClick="{{openDepart}}" aria-label="{{departAria}}" style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: -4px 0 0 4px; padding: 0 14px; border-radius: var(--r-chip); border: none; background: var(--card); color: var(--label); font-size: var(--t-sub); font-weight: 600; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"></path><path d="M5 10v10h14V10"></path><path d="M14 20v-5h-4"></path></svg>{{departLabel}}<span style="font-size: var(--t-cap); font-weight: 400; color: var(--accent)">変える</span></button>
 
     <div style="display: flex; align-items: center; gap: 16px; background: var(--card); border-radius: var(--r-card); padding: 16px 16px">
-      <div style="position: relative; width: 104px; height: 104px; flex-shrink: 0">
+      <div data-ring="{{prog.pct}}" style="position: relative; width: 104px; height: 104px; flex-shrink: 0; border-radius: 50%">
         <svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true" style="transform: rotate(-90deg)">
           <circle cx="52" cy="52" r="44" fill="none" style="stroke: var(--fill); stroke-width: 11"></circle>
-          <circle cx="52" cy="52" r="44" fill="none" style="{{prog.ringStyle}}"></circle>
+          <circle data-draw="1" cx="52" cy="52" r="44" fill="none" style="{{prog.ringStyle}}"></circle>
         </svg>
         <div role="img" aria-label="{{prog.aria}}" style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center">
-          <span style="font-size: var(--t-large); font-weight: 700; line-height: 1">{{prog.pct}}<span style="font-size: var(--t-sub); font-weight: 700">%</span></span>
+          <span data-cnt="1" style="font-size: var(--t-large); font-weight: 700; line-height: 1">{{prog.pct}}<span style="font-size: var(--t-sub); font-weight: 700">%</span></span>
           <span style="font-size: var(--t-cap); font-weight: 700; color: var(--label2); margin-top: 2px">{{prog.count}}</span>
         </div>
       </div>
@@ -526,7 +586,7 @@ svg[viewBox="0 0 24 24"][fill="none"]{stroke-width:1.8;stroke-linecap:round;stro
             <div style="display: flex; justify-content: space-between; font-size: var(--t-cap); font-weight: 700">
               <span style="{{pp.nameStyle}}">{{pp.name}}</span><span style="color: var(--label2)">{{pp.count}}</span>
             </div>
-            <div style="height: 8px; background: var(--fill); border-radius: var(--r-chip); overflow: hidden"><div style="{{pp.barStyle}}"></div></div>
+            <div style="height: 8px; background: var(--fill); border-radius: var(--r-chip); overflow: hidden"><div data-grow="1" style="{{pp.barStyle}}"></div></div>
           </div>
         </sc-for>
       </div>
@@ -624,7 +684,8 @@ svg[viewBox="0 0 24 24"][fill="none"]{stroke-width:1.8;stroke-linecap:round;stro
           <sc-if value="{{dc.hasDue}}" hint-placeholder-val="{{ true }}"><span style="flex-shrink: 0; font-size: var(--t-cap); font-weight: 700; color: var(--attn-ink)">{{dc.due}}まで</span></sc-if>
         </div>
         <sc-if value="{{dc.hasNote}}" hint-placeholder-val="{{ false }}"><p style="{{dc.noteStyle}}"><sc-rich value="{{dc.note}}}"></sc-rich></p><sc-if value="{{dc.noteLong}}" hint-placeholder-val="{{ false }}"><button type="button" aria-expanded="{{dc.noteOpenAria}}" onClick="{{dc.noteToggle}}" class="btn-link dnote-btn" style="align-self: flex-start; min-height: 44px; padding: 0; border: none; background: transparent; color: var(--accent); font-size: var(--t-sub); font-weight: 600; cursor: pointer">{{dc.noteLabel}}</button></sc-if></sc-if>
-        <sc-if value="{{dc.hasFiles}}" hint-placeholder-val="{{ false }}"><div role="group" aria-label="参考の画像・PDF" style="display: flex; gap: 8px; overflow-x: auto; padding: 2px 0"><sc-for list="{{dc.files}}" as="af" hint-placeholder-count="0"><button type="button" aria-label="{{af.label}}" onClick="{{af.open}}" style="{{af.style}}"><sc-if value="{{af.isImg}}" hint-placeholder-val="{{ true }}"><img src="{{af.src}}" alt="{{af.name}}" style="width: 100%; height: 100%; object-fit: cover; display: block"></sc-if><sc-if value="{{af.isPdf}}" hint-placeholder-val="{{ false }}"><span style="font-size: var(--t-foot); font-weight: 700">PDF</span><span style="max-width: 126px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-cap); color: var(--label2)">{{af.name}}</span></sc-if></button></sc-for><sc-if value="{{dc.hasMoreFiles}}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="残りの添付も見る" onClick="{{dc.openAll}}" style="flex-shrink: 0; box-sizing: border-box; width: 72px; height: 72px; border: 1px solid var(--sep); border-radius: 12px; background: var(--card); color: var(--label); font-size: var(--t-body); font-weight: 700; cursor: pointer">{{dc.moreFiles}}</button></sc-if></div></sc-if>
+        <sc-if value="{{dc.todo.has}}" hint-placeholder-val="{{ false }}"><div role="group" aria-label="{{dc.todo.aria}}" data-todo="1" style="display: flex; flex-direction: column; color: inherit"><div style="display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: var(--t-cap); font-weight: 600"><span>{{dc.todo.head}}</span><span style="font-variant-numeric: tabular-nums">{{dc.todo.count}}</span><span style="{{dc.todo.trackStyle}}"><span style="{{dc.todo.barStyle}}"></span></span></div><sc-for list="{{dc.todo.items}}" as="ti" hint-placeholder-count="2"><button type="button" class="todo-row" aria-pressed="{{ti.pressed}}" aria-label="{{ti.aria}}" onClick="{{ti.toggle}}"><span style="{{ti.markStyle}}"><sc-if value="{{ti.done}}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true"><path class="chk-draw" d="M2.5 7.5l3 3 6-7" fill="none" style="stroke: var(--tick)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></sc-if></span><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="{{ti.labelStyle}}">{{ti.label}}</span><sc-if value="{{ti.hasSub}}" hint-placeholder-val="{{ false }}"><span style="{{ti.subStyle}}">{{ti.sub}}</span></sc-if></span></button></sc-for><sc-if value="{{dc.todo.hasMore}}" hint-placeholder-val="{{ false }}"><span style="padding: 4px 0 4px 34px; font-size: var(--t-foot); opacity: .85">{{dc.todo.moreLabel}}</span></sc-if></div></sc-if>
+                <sc-if value="{{dc.hasFiles}}" hint-placeholder-val="{{ false }}"><div role="group" aria-label="参考の画像・PDF" style="display: flex; gap: 8px; overflow-x: auto; padding: 2px 0"><sc-for list="{{dc.files}}" as="af" hint-placeholder-count="0"><button type="button" aria-label="{{af.label}}" onClick="{{af.open}}" style="{{af.style}}"><sc-if value="{{af.isImg}}" hint-placeholder-val="{{ true }}"><img src="{{af.src}}" alt="{{af.name}}" style="width: 100%; height: 100%; object-fit: cover; display: block"></sc-if><sc-if value="{{af.isPdf}}" hint-placeholder-val="{{ false }}"><span style="font-size: var(--t-foot); font-weight: 700">PDF</span><span style="max-width: 126px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-cap); color: var(--label2)">{{af.name}}</span></sc-if></button></sc-for><sc-if value="{{dc.hasMoreFiles}}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="残りの添付も見る" onClick="{{dc.openAll}}" style="flex-shrink: 0; box-sizing: border-box; width: 72px; height: 72px; border: 1px solid var(--sep); border-radius: 12px; background: var(--card); color: var(--label); font-size: var(--t-body); font-weight: 700; cursor: pointer">{{dc.moreFiles}}</button></sc-if></div></sc-if>
         <sc-if value="{{dc.open}}" hint-placeholder-val="{{ true }}">
           <sc-if value="{{dc.isWrite}}" hint-placeholder-val="{{ false }}">
             <div role="group" aria-label="ふたりの答え" style="display: flex; flex-direction: column; gap: 8px">
@@ -763,13 +824,14 @@ svg[viewBox="0 0 24 24"][fill="none"]{stroke-width:1.8;stroke-linecap:round;stro
         <button type="button" aria-pressed="{{topicEdit}}" onClick="{{toggleTopicEdit}}" class="btn-link" style="min-height: 44px; padding: 0 8px; border: none; background: transparent; color: var(--accent); font-size: var(--t-body); cursor: pointer">{{topicEditLabel}}</button>
       </span>
     </div>
-    <div class="strip" role="list" aria-label="{{title.topics}}（横にスライド）" style="display: flex; gap: 12px; overflow-x: auto; padding: 4px 16px 12px; scroll-snap-type: x mandatory; scroll-padding-left: 16px; overscroll-behavior-x: contain; scrollbar-width: none">
+    <div class="strip" role="list" aria-label="{{title.topics}}（横にスライド）" style="display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; padding: 4px 16px 12px; scroll-snap-type: x mandatory; scroll-padding-left: 16px; overscroll-behavior-x: contain; scrollbar-width: none">
       <sc-for list="{{topics}}" as="tp" hint-placeholder-count="2">
         <article role="listitem" class="tcard" style="{{tp.cardStyle}}">
           <span style="display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: var(--t-cap); color: var(--label2)"><span style="font-weight: 700; color: var(--accent)">{{tp.host}}</span><span style="display: flex; align-items: center; gap: 6px"><span>{{tp.date}}</span><button type="button" aria-pressed="{{tp.highPressed}}" onClick="{{tp.toggleHigh}}" style="{{tp.highBtnStyle}}">{{tp.highLabel}}</button></span></span>
           <span style="{{tp.titleStyle}}">{{tp.title}}</span><sc-if value="{{tp.isNew}}" hint-placeholder-val="{{ false }}"><span data-new="1" style="flex-shrink: 0; align-self: center; padding: 2px 8px; border-radius: var(--r-chip); background: var(--attn); color: var(--label); font-size: var(--t-cap); font-weight: 700; animation: pop .4s ease-out">{{tp.newLabel}}</span></sc-if>
           <span style="{{tp.noteStyle}}">{{tp.note}}</span>
-          <button type="button" data-more onClick="{{tp.more.go}}" style="{{tp.more.style}}">{{tp.more.label}}</button>
+          <sc-if value="{{tp.todo.has}}" hint-placeholder-val="{{ false }}"><div role="group" aria-label="{{tp.todo.aria}}" data-todo="1" style="display: flex; flex-direction: column; color: inherit"><div style="display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: var(--t-cap); font-weight: 600"><span>{{tp.todo.head}}</span><span style="font-variant-numeric: tabular-nums">{{tp.todo.count}}</span><span style="{{tp.todo.trackStyle}}"><span style="{{tp.todo.barStyle}}"></span></span></div><sc-for list="{{tp.todo.items}}" as="ti" hint-placeholder-count="2"><button type="button" class="todo-row" aria-pressed="{{ti.pressed}}" aria-label="{{ti.aria}}" onClick="{{ti.toggle}}"><span style="{{ti.markStyle}}"><sc-if value="{{ti.done}}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true"><path class="chk-draw" d="M2.5 7.5l3 3 6-7" fill="none" style="stroke: var(--tick)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></sc-if></span><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="{{ti.labelStyle}}">{{ti.label}}</span><sc-if value="{{ti.hasSub}}" hint-placeholder-val="{{ false }}"><span style="{{ti.subStyle}}">{{ti.sub}}</span></sc-if></span></button></sc-for><sc-if value="{{tp.todo.hasMore}}" hint-placeholder-val="{{ false }}"><span style="padding: 4px 0 4px 34px; font-size: var(--t-foot); opacity: .85">{{tp.todo.moreLabel}}</span></sc-if></div></sc-if>
+                    <button type="button" data-more onClick="{{tp.more.go}}" style="{{tp.more.style}}">{{tp.more.label}}</button>
           <sc-if value="{{tp.editing}}" hint-placeholder-val="{{ false }}">
             <div style="margin-top: auto; display: flex; gap: 8px"><button type="button" onClick="{{tp.open}}" class="btn btn-gray" style="min-height: 44px; padding: 0 14px; font-size: var(--t-foot)">直す</button><button type="button" onClick="{{tp.archive}}" class="btn btn-gray" style="min-height: 44px; padding: 0 14px; font-size: var(--t-foot)">アーカイブ</button></div>
           </sc-if>
@@ -1381,6 +1443,7 @@ svg[viewBox="0 0 24 24"][fill="none"]{stroke-width:1.8;stroke-linecap:round;stro
               <span style="font-size: var(--t-body); font-weight: 700; line-height: 1.5; overflow-wrap: anywhere">{{rk.title}}</span>
               <sc-if value="{{rk.wait}}" hint-placeholder-val="{{ true }}">
                 <sc-if value="{{rk.hasAct}}" hint-placeholder-val="{{ true }}"><span style="font-size: var(--t-sub); color: var(--label2); line-height: 1.5; overflow-wrap: anywhere">すること：{{rk.act}}</span></sc-if>
+                <sc-if value="{{rk.hasDetail}}" hint-placeholder-val="{{ false }}"><button type="button" data-rs-detail="1" onClick="{{rk.openDetail}}" style="display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0; border: none; border-top: 1px solid var(--sep); background: transparent; color: var(--label); font-size: var(--t-sub); font-weight: 600; cursor: pointer">判断の材料を読む<span aria-hidden="true" style="color: var(--label3); font-size: var(--t-body)">›</span></button></sc-if>
                 <sc-if value="{{rk.open}}" hint-placeholder-val="{{ false }}">
                   <span style="display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--sep)">
                     <sc-if value="{{rk.hasBody}}" hint-placeholder-val="{{ false }}"><span style="font-size: var(--t-sub); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere">{{rk.body}}</span></sc-if>
@@ -1452,7 +1515,7 @@ svg[viewBox="0 0 24 24"][fill="none"]{stroke-width:1.8;stroke-linecap:round;stro
                   <div data-rs-take="1" style="display: flex; flex-direction: column; gap: 8px; padding-top: 4px">
                     <sc-if value="{{ra.notTaken}}" hint-placeholder-val="{{ true }}">
                       <input type="text" data-rs-takenote="1" aria-label="{{ra.noteAria}}" value="{{ra.note}}" onInput="{{ra.setNote}}" maxlength="200" placeholder="どう使いたいか（ひとこと・なくてもよい）" class="field" style="box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px">
-                      <button type="button" data-rs-takebtn="1" onClick="{{ra.take}}" style="align-self: flex-start; min-height: 44px; padding: 0 20px; border-radius: var(--r-btn); border: none; background: var(--accent-bg); color: #FFFFFF; font-size: var(--t-sub); font-weight: 700; cursor: pointer">取り込む</button>
+                      <button type="button" data-rs-takebtn="1" onClick="{{ra.take}}" style="align-self: flex-start; min-height: 44px; padding: 0 20px; border-radius: var(--r-btn); border: none; background: var(--accent-bg); color: var(--on-accent); font-size: var(--t-sub); font-weight: 700; cursor: pointer">取り込む</button>
                     </sc-if>
                     <sc-if value="{{ra.took}}" hint-placeholder-val="{{ false }}">
                       <span data-rs-took="1" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 44px">
@@ -1502,7 +1565,7 @@ svg[viewBox="0 0 24 24"][fill="none"]{stroke-width:1.8;stroke-linecap:round;stro
                   <div data-rs-take="1" style="display: flex; flex-direction: column; gap: 8px; padding-top: 4px">
                     <sc-if value="{{ri.notTaken}}" hint-placeholder-val="{{ true }}">
                       <input type="text" data-rs-takenote="1" aria-label="{{ri.noteAria}}" value="{{ri.note}}" onInput="{{ri.setNote}}" maxlength="200" placeholder="どう使いたいか（ひとこと・なくてもよい）" class="field" style="box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px">
-                      <button type="button" data-rs-takebtn="1" onClick="{{ri.take}}" style="align-self: flex-start; min-height: 44px; padding: 0 20px; border-radius: var(--r-btn); border: none; background: var(--accent-bg); color: #FFFFFF; font-size: var(--t-sub); font-weight: 700; cursor: pointer">取り込む</button>
+                      <button type="button" data-rs-takebtn="1" onClick="{{ri.take}}" style="align-self: flex-start; min-height: 44px; padding: 0 20px; border-radius: var(--r-btn); border: none; background: var(--accent-bg); color: var(--on-accent); font-size: var(--t-sub); font-weight: 700; cursor: pointer">取り込む</button>
                     </sc-if>
                     <sc-if value="{{ri.took}}" hint-placeholder-val="{{ false }}">
                       <span data-rs-took="1" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 44px">
@@ -1567,7 +1630,7 @@ svg[viewBox="0 0 24 24"][fill="none"]{stroke-width:1.8;stroke-linecap:round;stro
                   <div data-rs-take="1" style="display: flex; flex-direction: column; gap: 8px; padding-top: 4px">
                     <sc-if value="{{rp.notTaken}}" hint-placeholder-val="{{ true }}">
                       <input type="text" data-rs-takenote="1" aria-label="{{rp.noteAria}}" value="{{rp.note}}" onInput="{{rp.setNote}}" maxlength="200" placeholder="どう使いたいか（ひとこと・なくてもよい）" class="field" style="box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px">
-                      <button type="button" data-rs-takebtn="1" onClick="{{rp.take}}" style="align-self: flex-start; min-height: 44px; padding: 0 20px; border-radius: var(--r-btn); border: none; background: var(--accent-bg); color: #FFFFFF; font-size: var(--t-sub); font-weight: 700; cursor: pointer">取り込む</button>
+                      <button type="button" data-rs-takebtn="1" onClick="{{rp.take}}" style="align-self: flex-start; min-height: 44px; padding: 0 20px; border-radius: var(--r-btn); border: none; background: var(--accent-bg); color: var(--on-accent); font-size: var(--t-sub); font-weight: 700; cursor: pointer">取り込む</button>
                     </sc-if>
                     <sc-if value="{{rp.took}}" hint-placeholder-val="{{ false }}">
                       <span data-rs-took="1" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 44px">
@@ -2012,8 +2075,8 @@ svg[viewBox="0 0 24 24"][fill="none"]{stroke-width:1.8;stroke-linecap:round;stro
       <input id="ed-ttl" type="text" value="{{ed.title}}" onInput="{{ed.set.title}}" placeholder="例：夏休みの旅のしおり" class="field" style="box-sizing: border-box; width: 100%; min-height: 48px; padding: 0 12px">
       <label for="ed-url" class="lbl">リンク（https://〜）</label>
       <input id="ed-url" type="url" value="{{ed.url}}" onInput="{{ed.set.url}}" placeholder="https://claude.ai/…" class="field" style="box-sizing: border-box; width: 100%; min-height: 48px; padding: 0 12px">
-      <label for="ed-note" class="lbl">ひとこと</label>
-      <input id="ed-note" type="text" value="{{ed.note}}" onInput="{{ed.set.note}}" placeholder="例：持ち物と1日ずつの予定" class="field" style="box-sizing: border-box; width: 100%; min-height: 48px; padding: 0 12px">
+      <label for="ed-note" class="lbl">説明（「- [ ] 名前」の行は、押せるやることになります）</label>
+      <textarea id="ed-note" rows="4" maxlength="{{ed.topicNoteMax}}" value="{{ed.note}}" onInput="{{ed.set.note}}" placeholder="例：持ち物と1日ずつの予定&#10;- [ ] 宿を予約" class="field" style="box-sizing: border-box; width: 100%; padding: 12px; line-height: 1.6"></textarea>
       <button type="button" aria-pressed="{{ed.highPressed}}" onClick="{{ed.toggleHigh}}" style="{{ed.highStyle}}">優先度を高くする（色が変わって一番前に）</button>
       <sc-if value="{{ed.topicNew}}" hint-placeholder-val="{{ false }}"><button type="button" aria-pressed="{{ed.toArchivePressed}}" onClick="{{ed.toggleToArchive}}" style="{{ed.toArchiveStyle}}">アーカイブに入れる（話題には出さない）</button></sc-if>
     </sc-if>
@@ -2137,6 +2200,30 @@ svg[viewBox="0 0 24 24"][fill="none"]{stroke-width:1.8;stroke-linecap:round;stro
     </sc-if>
   </section>
 
+  <button type="button" aria-label="判断の材料を閉じる" onClick="{{rd.close}}" style="{{rdBackdropStyle}}"></button>
+  <section role="dialog" aria-modal="true" aria-labelledby="rd-title" data-rs-detailsheet="1" style="{{rdSheetStyle}}">
+    <button type="button" aria-label="閉じる" onClick="{{rd.close}}" class="btn-close" style="position: sticky; top: 0; align-self: flex-end; flex-shrink: 0; margin: 0 0 -44px; z-index: 2">×</button>
+    <div aria-hidden="true" style="align-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--line)"></div>
+    <sc-if value="{{rd.open}}" hint-placeholder-val="{{ false }}">
+      <span style="font-size: var(--t-cap); font-weight: 700; color: var(--label2)">{{rd.meta}}</span>
+      <h2 id="rd-title" style="margin: 0; padding-right: 44px; font-size: var(--t-title); font-weight: 700; line-height: 1.45; overflow-wrap: anywhere">{{rd.title}}</h2>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <sc-for list="{{rd.blocks}}" as="bl" hint-placeholder-count="4">
+          <sc-if value="{{bl.isH}}" hint-placeholder-val="{{ false }}"><h3 style="margin: 16px 0 0; font-size: var(--t-body); font-weight: 700; line-height: 1.45; font-feature-settings: 'palt'">{{bl.text}}</h3></sc-if>
+          <sc-if value="{{bl.isP}}" hint-placeholder-val="{{ true }}"><p style="margin: 0; font-size: var(--t-body); line-height: 1.75; overflow-wrap: anywhere">{{bl.text}}</p></sc-if>
+          <sc-if value="{{bl.isLi}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding-left: 18px; text-indent: -12px; font-size: var(--t-body); line-height: 1.7; overflow-wrap: anywhere">・{{bl.text}}</p></sc-if>
+          <sc-if value="{{bl.isUrl}}" hint-placeholder-val="{{ false }}"><a href="{{bl.url}}" target="_blank" rel="noopener noreferrer" style="font-size: var(--t-sub); color: var(--accent); overflow-wrap: anywhere; min-height: 44px; display: inline-flex; align-items: center">{{bl.url}}</a></sc-if>
+        </sc-for>
+      </div>
+      <sc-if value="{{rd.hasUrl}}" hint-placeholder-val="{{ false }}"><a href="{{rd.url}}" target="_blank" rel="noopener noreferrer" class="btn btn-tint" style="min-height: 48px; display: flex; align-items: center; justify-content: center; font-size: var(--t-sub); text-decoration: none">図と資料を開く</a></sc-if>
+      <sc-if value="{{rd.answered}}" hint-placeholder-val="{{ false }}"><span style="font-size: var(--t-sub); font-weight: 700; color: var(--accent)">{{rd.ansLabel}}</span></sc-if>
+      <sc-if value="{{rd.bDo}}" hint-placeholder-val="{{ true }}"><div role="group" aria-label="{{rd.title}}への返事" style="display: flex; gap: 8px; position: sticky; bottom: calc(-24px - env(safe-area-inset-bottom)); margin-bottom: calc(-24px - env(safe-area-inset-bottom)); padding: 8px 0 calc(24px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--sep)">
+        <button type="button" aria-pressed="{{rd.bDo.pressed}}" onClick="{{rd.bDo.go}}" style="{{rd.bDo.style}}">{{rd.bDo.label}}</button>
+        <button type="button" aria-pressed="{{rd.bNo.pressed}}" onClick="{{rd.bNo.go}}" style="{{rd.bNo.style}}">{{rd.bNo.label}}</button>
+        <button type="button" aria-pressed="{{rd.bHold.pressed}}" onClick="{{rd.bHold.go}}" style="{{rd.bHold.style}}">{{rd.bHold.label}}</button>
+      </div></sc-if>
+    </sc-if>
+  </section>
   <button type="button" aria-label="要望の入力を閉じる" onClick="{{closeFb}}" style="{{fbBackdropStyle}}"></button>
   <section role="dialog" aria-modal="true" aria-labelledby="fb-title" style="{{fbSheetStyle}}">
     <button type="button" aria-label="閉じる" onClick="{{closeFb}}" class="btn-close">×</button>
@@ -2156,6 +2243,7 @@ svg[viewBox="0 0 24 24"][fill="none"]{stroke-width:1.8;stroke-linecap:round;stro
     <h2 id="dt-title" style="margin: 0 40px 0 0; font-size: var(--t-title); font-weight: 700; line-height: 1.45; overflow-wrap: anywhere">{{dt.title}}</h2>
     <sc-if value="{{dt.hasMeta}}" hint-placeholder-val="{{ false }}"><span style="font-size: var(--t-foot); color: var(--label2)">{{dt.meta}}</span></sc-if>
     <sc-if value="{{dt.hasBody}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; font-size: var(--t-sub); line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere"><sc-rich value="{{dt.body}}}"></sc-rich></p></sc-if>
+    <sc-if value="{{dt.todo.has}}" hint-placeholder-val="{{ false }}"><div role="group" aria-label="{{dt.todo.aria}}" data-todo="1" style="display: flex; flex-direction: column; color: inherit"><div style="display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: var(--t-cap); font-weight: 600"><span>{{dt.todo.head}}</span><span style="font-variant-numeric: tabular-nums">{{dt.todo.count}}</span><span style="{{dt.todo.trackStyle}}"><span style="{{dt.todo.barStyle}}"></span></span></div><sc-for list="{{dt.todo.items}}" as="ti" hint-placeholder-count="2"><button type="button" class="todo-row" aria-pressed="{{ti.pressed}}" aria-label="{{ti.aria}}" onClick="{{ti.toggle}}"><span style="{{ti.markStyle}}"><sc-if value="{{ti.done}}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true"><path class="chk-draw" d="M2.5 7.5l3 3 6-7" fill="none" style="stroke: var(--tick)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></sc-if></span><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="{{ti.labelStyle}}">{{ti.label}}</span><sc-if value="{{ti.hasSub}}" hint-placeholder-val="{{ false }}"><span style="{{ti.subStyle}}">{{ti.sub}}</span></sc-if></span></button></sc-for><sc-if value="{{dt.todo.hasMore}}" hint-placeholder-val="{{ false }}"><span style="padding: 4px 0 4px 34px; font-size: var(--t-foot); opacity: .85">{{dt.todo.moreLabel}}</span></sc-if></div></sc-if>
     <sc-if value="{{dt.hasFiles}}" hint-placeholder-val="{{ false }}"><div role="group" aria-label="参考の画像・PDF" style="display: flex; gap: 8px; flex-wrap: wrap"><sc-for list="{{dt.files}}" as="af" hint-placeholder-count="0"><button type="button" aria-label="{{af.label}}" onClick="{{af.open}}" style="{{af.style}}"><sc-if value="{{af.isImg}}" hint-placeholder-val="{{ true }}"><img src="{{af.src}}" alt="{{af.name}}" style="width: 100%; height: 100%; object-fit: cover; display: block"></sc-if><sc-if value="{{af.isPdf}}" hint-placeholder-val="{{ false }}"><span style="font-size: var(--t-foot); font-weight: 700">PDF</span><span style="max-width: 126px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-cap); color: var(--label2)">{{af.name}}</span></sc-if></button></sc-for></div></sc-if>
     <sc-if value="{{dt.hasLines}}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 4px"><sc-for list="{{dt.lines}}" as="ln" hint-placeholder-count="2"><span style="padding: 12px 12px; border-radius: var(--r-chip); background: var(--card2); font-size: var(--t-sub); font-weight: 700">{{ln.text}}</span></sc-for></div></sc-if>
     <div style="display: flex; gap: 8px; flex-wrap: wrap">
@@ -2196,7 +2284,7 @@ svg[viewBox="0 0 24 24"][fill="none"]{stroke-width:1.8;stroke-linecap:round;stro
   </section>
 </div>
 </template>
-<script src="config.js?v=137"></script>
-<script src="app.js?v=137"></script>
+<script src="config.js?v=143"></script>
+<script src="app.js?v=143"></script>
 </body>
 </html>

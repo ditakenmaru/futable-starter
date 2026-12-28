@@ -18,7 +18,7 @@ var TZ = 'Asia/Tokyo';
 var DOWS = ['日', '月', '火', '水', '木', '金', '土'];
 var SESSION_DAYS = 180;
 var SNAP_SECONDS = 600;   // まとめたデータを覚えておく時間（予定・写真の更新の目安）
-var API_VERSION = 43;     // 画面（app.js の API_EXPECTED）と合わせる。ずれたら画面に「Google側の更新がまだ」と出る
+var API_VERSION = 45;     // 画面（app.js の API_EXPECTED）と合わせる。ずれたら画面に「Google側の更新がまだ」と出る
 var BACKUP_KEEP = 8;      // バックアップを何週分残すか
 
 /* 各シートの見出し（setupで足りない列を足すのに使う。並べ替えは自由） */
@@ -174,6 +174,7 @@ function doPost(e) {
       case 'saveShop': return out(withLock(function () { return saveShop(req.item || {}); }));
       case 'deleteShop': return out(withLock(function () { return deleteById('買い物', req.id, SHOP_KEYS); }));
       case 'saveTopic': return out(withLock(function () { return saveTopic(req.topic || {}); }));
+      case 'toggleTodo': return out(withLock(function () { return toggleTodo(req); }));   /* API 45：説明の中のやることのチェック */
       case 'deleteTopic': return out(withLock(function () { return deleteById('話題', req.id, TOPIC_KEYS); }));
       case 'saveDecision': return out(withLock(function () { return saveDecision(req.item || {}, me); }));
       case 'answerDecision': return out(withLock(function () { return answerDecision(req.id, req.answer, me, req.note); }));
@@ -1243,7 +1244,7 @@ var TOPIC_KEYS = ['見出し', 'URL'];
 function saveTopic(t) {
   var title = String(t.title || '').slice(0, 100).trim(), url = String(t.url || '').trim();
   if (!title || !t.id || (url && !/^https:\/\/[^\s]+$/.test(url))) return { ok: false, code: 'bad_request' };
-  var obj = { id: String(t.id), '見出し': title, 'URL': url, '説明': String(t.note || '').slice(0, 200).trim() };
+  var obj = { id: String(t.id), '見出し': title, 'URL': url, '説明': String(t.note || '').slice(0, 2000).trim() };   /* API 45 から2000字（やることのチェックを書けるように。44までは200字） */
   if (t.high != null) obj['優先'] = t.high ? '高' : '';
   if (t.show != null) obj['表示'] = !!t.show;   /* false でリンク集（アーカイブ）へ */
   var r = findById('話題', t.id, TOPIC_KEYS);
@@ -1255,6 +1256,25 @@ function saveTopic(t) {
     if (t2.col['表示'] != null) t2.sh.getRange(t2.sh.getLastRow(), t2.col['表示'] + 1).insertCheckboxes().setValue(!!obj['表示']);
   }
   return { ok: true, rv: revAfter('話題', t.id, TOPIC_KEYS) };
+}
+
+/* やることのチェック（API 45、docs/talk.md）：相談のメモ・話題の説明の「- [ ] 名前」の1行だけを、シートの今の文の上で書き換える。
+   ほかの列（問い・選択肢・答え）には触らない。行番号の行の名前が違えば（相手が直して行がずれた）、同じ名前の最初の行を探す。無ければ not_found。
+   done は押した後の状態（トグルではなく、同じ物が2回届いても同じ結果） */
+function toggleTodo(x) {
+  var isDec = x.kind === 'decide', sheet = isDec ? '相談' : '話題', keys = isDec ? ['問い'] : TOPIC_KEYS, col = isDec ? 'メモ' : '説明';
+  if (!x.id || (x.kind !== 'decide' && x.kind !== 'topics')) return { ok: false, code: 'bad_request' };
+  var r = findById(sheet, x.id, keys);
+  if (!r) return { ok: false, code: 'not_found' };
+  var re = /^\s*[-*]\s*\[( |x|X)\]\s*(.*)$/, lines = String(r[col] == null ? '' : r[col]).replace(/\r/g, '').split('\n'), label = String(x.label || '').trim();
+  var hit = function (i) { var m = (lines[i] || '').match(re); return m && m[2].trim() === label ? m : null; };
+  var idx = hit(Number(x.line)) ? Number(x.line) : -1;
+  for (var i = 0; idx < 0 && i < lines.length; i++) if (hit(i)) idx = i;
+  if (idx < 0) return { ok: false, code: 'not_found' };
+  var want = x.done == null ? hit(idx)[1] === ' ' : !!x.done;
+  lines[idx] = lines[idx].replace(/\[( |x|X)\]/, want ? '[x]' : '[ ]');
+  var o = {}; o[col] = lines.join('\n'); setCells(sheet, r._row, o);
+  return { ok: true, done: want };
 }
 
 /* idで行を探す（idの列が空の行は、中身から決まるidで探す） */
@@ -1856,7 +1876,7 @@ function researchItems(id) {
   var head = rows[0].map(function (h) { return String(h || '').trim(); }), col = function (n) { return head.indexOf(n); };
   var cD = col('日付'), cT = col('見出し');
   if (cD < 0 || cT < 0) return { err: 'head' };   /* 1行目に「日付」「見出し」が無い（列の名前を変えた・別のシートに落ちた。同じ名前のタブが無い時、gviz は最初のタブを返す） */
-  var cK = col('種類'), cTh = col('テーマ'), cB = col('要点'), cA = col('アクション'), cU = col('リンク'), cF = col('出どころ');
+  var cK = col('種類'), cTh = col('テーマ'), cB = col('要点'), cA = col('アクション'), cU = col('リンク'), cF = col('出どころ'), cX = col('詳細');   /* 詳細（API 44）：判断の材料の長い説明。列が無ければ空 */
   var cell = function (r, c, max) { return c < 0 ? '' : String(r[c] == null ? '' : r[c]).trim().slice(0, max); };
   var items = [], seen = {};
   for (var i = rows.length - 1; i >= 1; i--) {   /* 下の行（後から足した物）から見る。日付・種類・テーマ・見出しが同じ行は、下の行だけ残す（id が重なると、片方を開いた時に両方が既読になる） */
@@ -1864,7 +1884,7 @@ function researchItems(id) {
     var d = healthDate(cell(r, cD, 20)), kind = cell(r, cK, 12), theme = cell(r, cTh, 24), key = [d, kind, theme, title].join('|');
     if (seen[key]) continue; seen[key] = true;
     items.push({ id: 'r' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, key, Utilities.Charset.UTF_8)).slice(0, 12),
-      date: d, kind: kind, theme: theme, title: title, body: cell(r, cB, 600), act: cell(r, cA, 200), url: safeUrl(cell(r, cU, 500)), from: cell(r, cF, 40), _i: i });
+      date: d, kind: kind, theme: theme, title: title, body: cell(r, cB, 600), act: cell(r, cA, 200), url: safeUrl(cell(r, cU, 500)), from: cell(r, cF, 40), detail: kind === '判断' && d >= ymd(new Date(Date.now() - 30 * 864e5)) ? cell(r, cX, 6000) : '', _i: i });   /* 詳細は判断の直近30日だけ（応答を大きくしない） */
   }
   /* 新しい日付が先。同じ日は下の行（後から足した物）が先。日付の読めない行は最後 */
   items.sort(function (a, b) { return a.date === b.date ? b._i - a._i : (a.date < b.date ? 1 : -1); });

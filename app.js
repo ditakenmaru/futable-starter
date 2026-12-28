@@ -240,6 +240,7 @@
     FLIP.play(before);
     numTick();
     RISE.scan();
+    INFO.scan();
     checkTitle();
   }
 
@@ -268,19 +269,37 @@
      一度出たかは要素でなく「タブ＋セクション＋その中の何番目」で覚える（要素は位置で使い回され、作り直されるため）。
      描いた時に画面に見えている物・上にある物は動かさない（読み直しで増えた物も）。タブを切り替えたら覚えを消す。動きを減らす設定では何もしない */
   var RISE = {
-    seen: {}, tab: null, io: null,
-    key: function (el, tab) {
-      var sec = el.getAttribute('data-sec'); if (sec) return tab + '|' + sec;
-      var host = el.closest('[data-sec]'), hk = host ? host.getAttribute('data-sec') : '';
-      var list = host ? host.querySelectorAll('[data-rise]') : [], n = Array.prototype.indexOf.call(list, el);
-      return tab + '|' + hk + '|' + n;
+    seen: {}, tab: null, io: null, live: [],
+    /* 出す単位（v139、持ち主の希望「セクションの中のカードも、それぞれふわっと」）：セクションの中にカード（インラインで background: var(--card)）があれば、
+       セクション全体ではなく、見出し・切り替え（.seg）・カードを1つずつ出す。カードの中のカード、シートの中は出さない。カードが無いセクションは丸ごと */
+    units: function () {
+      var CARD = '[style*="background: var(--card)"],[style*="background:var(--card)"]', out = [];
+      Array.prototype.forEach.call(root.querySelectorAll('[data-rise]'), function (sec) {
+        if (sec.closest('[role="dialog"]')) return;
+        var host = sec.closest('[data-sec]'), hk = host ? host.getAttribute('data-sec') : '';
+        var cards = Array.prototype.filter.call(sec.querySelectorAll(CARD), function (c) { var up = c.parentElement && c.parentElement.closest(CARD); return !(up && sec.contains(up)) && !c.closest('[role="dialog"]'); });
+        if (!cards.length) {   /* カードの無いセクションは、中の段（見出しの行・中身・ボタン）を1つずつ。段が1つならセクション丸ごと */
+          var box = sec.querySelector('section') || sec, kids = Array.prototype.filter.call(box.children, function (k) { return k.offsetHeight > 0 && !k.hasAttribute('data-lazy'); });
+          if (kids.length > 1 && !sec.querySelector('[data-lazy]')) kids.forEach(function (k) { out.push([k, hk]); }); else out.push([sec, hk]);
+          return;
+        }
+        Array.prototype.forEach.call(sec.querySelectorAll('h2, .seg'), function (h) { if (!h.closest(CARD)) out.push([h, hk]); });
+        cards.forEach(function (c) { out.push([c, hk]); });
+      });
+      /* 重なり（出す物の中にある別の出す物）は外の方だけ。セクションの中で何番目かを鍵にする */
+      var els = out.map(function (x) { return x[0]; }), n = {}, res = [];
+      out.forEach(function (x) {
+        if (res.some(function (y) { return y[0] === x[0]; })) return;
+        if (els.some(function (o) { return o !== x[0] && o.contains(x[0]); })) return;
+        n[x[1]] = (n[x[1]] || 0) + 1; res.push([x[0], x[1] + '|' + n[x[1]]]);
+      });
+      return res;
     },
-    show: function (el) { if (el.__ra) { try { el.__ra.cancel(); } catch (e) {} el.__ra = null; } },
+    show: function (el) { if (el.__ra) { el.__ra.forEach(function (a) { try { a.cancel(); } catch (e) {} }); el.__ra = null; } },
     scan: function () {
       if (!root) return;
-      if (REDUCE() || typeof IntersectionObserver === 'undefined' || !Element.prototype.animate) {
-        /* 途中で「動きを減らす」にした時も、止めてあった物を見えるように戻す */
-        Array.prototype.forEach.call(root.querySelectorAll('[data-rise]'), function (el) { RISE.show(el); });
+      if (typeof IntersectionObserver === 'undefined' || !Element.prototype.animate) {
+        Array.prototype.forEach.call(root.querySelectorAll('[data-rise], [data-rise] *'), function (el) { RISE.show(el); });
         if (RISE.io) { RISE.io.disconnect(); RISE.io = null; }
         document.documentElement.classList.remove('rise-on');
         return;
@@ -288,6 +307,7 @@
       document.documentElement.classList.add('rise-on');   /* lazy の包みの薄く出る動きと重ねない（index.html） */
       var tab = (comp && comp.state && comp.state.nav) || '';
       if (tab !== RISE.tab) {
+        RISE.live.forEach(function (el) { RISE.show(el); }); RISE.live = [];   /* 見張りを消す前に、止めてある物を全部出す */
         RISE.tab = tab; RISE.seen = {};
         if (RISE.io) RISE.io.disconnect(); RISE.io = null;
       }
@@ -298,23 +318,108 @@
           go.forEach(function (e, i) {
             var el = e.target; RISE.io.unobserve(el); RISE.seen[el.__rk] = 1;
             if (e.boundingClientRect.bottom < 0) { RISE.show(el); return; }
-            var a = el.__ra; setTimeout(function () { if (el.__ra === a) { a.onfinish = function () { if (el.__ra === a) el.__ra = null; }; a.play(); } }, Math.min(i, 2) * 50);
+            var a = el.__ra; setTimeout(function () { if (el.__ra === a) { a[0].onfinish = function () { if (el.__ra === a) el.__ra = null; }; a.forEach(function (x) { x.play(); }); } }, Math.min(i, 3) * 70);
           });
         }, { rootMargin: '100000px 0px -' + bh + 'px 0px', threshold: 0 });   /* 上を広く取り、速く上へ抜けた物も知らせを受けて、そのまま出す */
       }
       var bar2 = document.querySelector('.tabbar'), vh = window.innerHeight - (bar2 ? bar2.offsetHeight : 0);   /* タブバーの裏は見えていない扱い */
-      Array.prototype.forEach.call(root.querySelectorAll('[data-rise]'), function (el) {
-        var k = RISE.key(el, tab);
+      var units = RISE.units(), now = units.map(function (u) { return u[0]; });
+      /* 前に止めた物で、今の単位から外れた物は出して見張りも外す（薄いまま残さない） */
+      RISE.live = RISE.live.filter(function (el) { if (now.indexOf(el) >= 0 && el.__ra) return true; if (el.__ra) { RISE.io.unobserve(el); RISE.show(el); } return false; });
+      units.forEach(function (u) {
+        var el = u[0], k = tab + '|' + u[1];
         if (el.__rk === k) return;
         if (el.__rk) { RISE.io.unobserve(el); RISE.show(el); }
         el.__rk = k;
         if (RISE.seen[k]) return;
         var r = el.getBoundingClientRect();
         if (r.top < vh || (r.width === 0 && r.height === 0)) { RISE.seen[k] = 1; return; }
-        el.__ra = el.animate([{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], { duration: 350, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
-        el.__ra.pause();
-        RISE.io.observe(el);
+        /* ふわっと（v140、持ち主の要望で決まりの0.35秒より長い例外。docs/design.md）：先に見えて（薄さ 0.42秒）、ゆっくり止まりきる（動き 48px（低い行は26px・見出し20px）・1.05秒）。長い方の終わりで片づける */
+        /* 「視差効果を減らす」の時は動かさず、その場で薄く出すだけ（0.2秒。HIG の動きの代わりのフェード） */
+        el.__ra = REDUCE() ? [el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out', fill: 'backwards' })] : [
+          el.animate([{ transform: 'translateY(' + (el.tagName === 'H2' ? 20 : el.offsetHeight < 88 ? Math.min(26, Math.round(el.offsetHeight / 2)) : 48) + 'px)' }, { transform: 'none' }], { duration: 1050, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }),   /* 低い行は26px（行の半分まで）（行の半分を超えない。行の間が乱れないように） */
+          el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' })
+        ];
+        el.__ra.forEach(function (x) { x.pause(); });
+        RISE.io.observe(el); RISE.live.push(el);
       });
+    }
+  };
+  /* インフォグラフィックの動き（v142、持ち主「インフォグラフィックのアニメーションをふんだんに」。UXデザイナー役の P1 入り。docs/design.md）：
+     今日の進み具合の輪は、そのタブで初めて画面に入った1回だけ 0 から描く（1.0秒）。% も同じ時間で数え上げ、人ごとの棒は 0.2秒遅れて 0.8秒・80ms ずつ伸ばす。
+     その後は変わった分だけ（%・輪・棒をそろえて 0.5秒。持ち主の「もっとふわっと」に合わせて決まりの0.35秒より長い）。上がった時は輪が少しはずみ（0.3秒）、100% になった時だけ光の輪と --hl の点10個（0.6秒）。動きを減らす設定では何もしない */
+  var INFO = {
+    seen: {}, last: {}, tab: null, io: null,
+    scan: function () {
+      if (!root || !Element.prototype.animate) return;
+      var tab = (comp && comp.state && comp.state.nav) || '';
+      if (tab !== INFO.tab) { INFO.tab = tab; INFO.seen = {}; INFO.last = {}; if (INFO.io) { INFO.io.disconnect(); INFO.io = null; } }
+      Array.prototype.forEach.call(root.querySelectorAll('[data-ring]'), function (box, idx) {
+        var k = tab + '|ring' + idx, p = parseFloat(box.getAttribute('data-ring')) || 0, lp = INFO.last[k];
+        INFO.last[k] = p;
+        if (INFO.seen[k]) { if (lp != null && p !== lp) INFO.change(box, lp, p); return; }
+        if (box.__iw === k) return;
+        box.__iw = k;
+        if (typeof IntersectionObserver === 'undefined') { INFO.seen[k] = 1; return; }
+        if (!INFO.io) INFO.io = new IntersectionObserver(function (es) {
+          es.forEach(function (e) {
+            if (!e.isIntersecting) return;
+            var b = e.target; INFO.io.unobserve(b);
+            if (INFO.seen[b.__iw]) return;
+            INFO.seen[b.__iw] = 1; INFO.play(b);
+          });
+        }, { threshold: 0.3 });
+        INFO.io.observe(box);
+      });
+    },
+    play: function (box) {
+      if (REDUCE()) return;
+      var c = box.querySelector('[data-draw]');
+      if (c) {
+        var dash = parseFloat(c.style.strokeDasharray), off = parseFloat(c.style.strokeDashoffset);
+        if (!isNaN(dash) && !isNaN(off) && off < dash) c.animate([{ strokeDashoffset: String(dash) }, { strokeDashoffset: String(off) }], { duration: 1000, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      }
+      INFO.count(box.querySelector('[data-cnt]'), 0, parseFloat(box.getAttribute('data-ring')) || 0, 1000);
+      var host = box.parentElement;
+      if (host) Array.prototype.forEach.call(host.querySelectorAll('[data-grow]'), function (bar, i) {
+        if (!bar.offsetWidth) return;
+        bar.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: 800, delay: 200 + i * 80, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+      });
+    },
+    change: function (box, a, b) {
+      /* 最初の描き（1.0秒）の途中で新しい値が届いたら、その描きはやめて transition（0.5秒）に任せる（古い値で止まってから跳ばない） */
+      var host = box.parentElement;
+      Array.prototype.forEach.call((host || box).querySelectorAll('[data-draw],[data-grow]'), function (el) { el.getAnimations().forEach(function (x) { try { x.cancel(); } catch (e) {} }); });
+      if (REDUCE()) return;
+      INFO.count(box.querySelector('[data-cnt]'), a, b, 500);   /* 輪（stroke-dashoffset .5s）・棒（width .5s）と同じ時間で同時に終わる */
+      if (b <= a) return;
+      box.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.06)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+      if (b >= 100) INFO.burst(box);
+    },
+    /* 数字の文字（最初の文字の部分だけ）を a→b に動かす。動いている間に描き直されて文字が変わったら、そこでやめる（新しい値を優先） */
+    count: function (el, a, b, dur) {
+      if (!el || !window.requestAnimationFrame) return;
+      var node = null; for (var i = 0; i < el.childNodes.length; i++) { if (el.childNodes[i].nodeType === 3 && /\d/.test(el.childNodes[i].nodeValue)) { node = el.childNodes[i]; break; } }
+      if (!node) return;
+      var tpl = node.nodeValue, t0 = performance.now(), wrote = null;
+      var put = function (v) { wrote = tpl.replace(/\d+/, String(v)); node.nodeValue = wrote; };
+      put(a);
+      (function step(now) {
+        if (node.nodeValue !== wrote) return;
+        var x = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - x, 3);
+        put(Math.round(a + (b - a) * e));
+        if (x < 1) requestAnimationFrame(step); else node.nodeValue = tpl;
+      })(t0);
+    },
+    burst: function (box) {
+      var hl = getComputedStyle(document.documentElement).getPropertyValue('--hl').trim() || '#FF5A36';
+      box.animate([{ boxShadow: '0 0 0 0 ' + hl }, { boxShadow: '0 0 0 22px transparent' }], { duration: 700, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      for (var i = 0; i < 10; i++) {
+        var d = document.createElement('span'), ang = i / 10 * Math.PI * 2, r = 64 + (i % 2) * 10;
+        d.className = 'burst'; d.setAttribute('aria-hidden', 'true'); box.appendChild(d);
+        var an = d.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: 'translate(' + (Math.cos(ang) * r).toFixed(1) + 'px,' + (Math.sin(ang) * r).toFixed(1) + 'px) scale(.4)', opacity: 0 }], { duration: 600, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
+        an.onfinish = (function (el) { return function () { if (el.parentNode) el.parentNode.removeChild(el); }; })(d);
+      }
     }
   };
   /* 数字の札：値が変わった時だけ、上がる時は下から・下がる時は上から（0.14em、0.3秒）。最初に出す時・タブを切り替えた時（作り直し）は動かさない */
@@ -596,6 +701,7 @@
   };
   App.prototype.logout = function () {
     var self = this;
+    this._rsDetailCard = null; this.setState({ rsDetail: null });
     USAGE.flush();
     /* この端末の通知も止める（ログアウトした端末に家族の通知を出さない） */
     var ep = LS.get('pushEp'), bye = function () { return api('logout', {}).catch(function () {}); };
@@ -850,6 +956,7 @@
       return api(action, payload).then(function (r) { if (rk && r && r.rv && r.rv !== sent) self.revChain[rk + '|' + sent] = r.rv; return r; }).catch(function (err) {
         if (err && err.code === 'no_session') { AUTH.clear(); LS.del('session'); self.setState({ needLogin: true }); return; }
         if (revert) revert();
+        if (err && err.code === 'not_found' && action === 'toggleTodo') { self.afterWrites = true; self.showToast('相手がやることを直していました。新しい内容を読み込みます', null); return; }   /* 消された・名前が変わった項目：読み直してそろえる */
         if (err && err.code === 'stale') { self.afterWrites = true; if (!(self._staleAt > Date.now() - 4000)) self.showToast('相手が先に直していました。新しい内容を読み込むので、もう一度直してください', null); self._staleAt = Date.now(); return; }
         var why = { not_agreed: '2人の答えがそろっていないので、まだ決まりにできません', not_both: '2人とも「行きたい」を押すと、行く日を決められます', already_decided: 'もう決まった相談です。変える時は「相談に戻す」を押してください', unknown_action: 'Google側の更新がまだのため、できませんでした', past: 'もう過ぎた日のため、できませんでした', done: '済にした担当は取り消せません', not_yours: '相手が引き受けた担当は、申し送りで「戻してもらえる？」と頼んでください' }[err && err.code];
         self.showToast(why || '保存できませんでした。通信を確かめて、もう一度お試しください', null);
@@ -1768,6 +1875,46 @@
   App.prototype.openTopic = function (t) {
     this.setState({ editor: { kind: 'topic', isNew: !t, id: t ? t.id : uid('t'), title: t ? t.title : '', url: t ? t.url : '', note: t ? t.note : '', high: t ? !!t.high : false } });
   };
+  /* やることの塊の見た目（v143。UXデザイナー役の P1 入り）：カード（色の上の白い文字）は3件まで・補足1行、残りは詳細で。詳細のシート（白い地）は全件・補足2行。
+     済は薄く（.72）だけ（打ち消し線なし、純正のメモと同じ）。済の丸は白で塗り、チェックはカードの濃い方の色 */
+  App.prototype.todoVM = function (kind, x, sheet, pale) {
+    var light = sheet || pale;   /* 白い地（詳細のシート・決まった相談の薄い灰のカード）の色。件数の切り方は sheet だけで決める */
+    var self = this, td = parseTodo(x.note), n = td.items.length;
+    if (!n) return { has: false, items: [], rest: td.rest };
+    var LIM = sheet ? n : 3, dn = td.items.filter(function (t) { return t.done; }).length, all = dn === n;
+    var tone = TOPIC_TONES[hashIdx(x.id || x.title || x.q, TOPIC_TONES.length)][0];
+    return {
+      has: true, rest: td.rest, head: all ? 'やること 済' : 'やること', count: dn + '/' + n, aria: 'やること ' + n + '件のうち ' + dn + '件済',
+      trackStyle: 'width: 64px; height: 4px; border-radius: 2px; overflow: hidden; background: ' + (light ? 'var(--fill)' : 'rgba(255,255,255,.28)'),
+      barStyle: 'display: block; height: 100%; border-radius: 2px; transform-origin: left center; transition: transform .3s cubic-bezier(.2,.8,.2,1); transform: scaleX(' + (dn / n).toFixed(3) + '); background: ' + (light ? (all ? 'var(--done)' : 'var(--accent)') : '#FFFFFF'),
+      items: td.items.slice(0, LIM).map(function (t) {
+        return {
+          label: t.label, done: t.done, pressed: t.done ? 'true' : 'false', aria: t.label + '、' + (t.done ? '済' : 'まだ'), hasSub: !!t.sub.length, sub: t.sub.join('\n'),
+          labelStyle: 'font-size: var(--t-sub); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; ' + (t.done ? 'opacity: .72' : ''),
+          subStyle: 'font-size: var(--t-foot); line-height: 1.5; opacity: .85; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: ' + (sheet ? 2 : 1) + '; -webkit-box-orient: vertical; overflow: hidden',
+          markStyle: 'flex-shrink: 0; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; ' +
+            (light ? (t.done ? 'background: var(--accent-bg); --tick: var(--on-accent)' : 'border: 2px solid var(--label3)') : (t.done ? 'background: #FFFFFF; --tick: ' + tone : 'border: 2px solid #FFFFFF; background: rgba(255,255,255,.18)')),
+          toggle: function () { self.toggleTodo(kind, x.id, t.line, t.label); }
+        };
+      }),
+      hasMore: n > LIM, moreLabel: 'ほか ' + (n - LIM) + ' 件'   /* 下の「詳細を見る」と同じ所へ行くリンクを2つ並べない（UX） */
+    };
+  };
+  App.prototype.toggleTodo = function (kind, id, line, label) {
+    if (this.stale()) return;
+    var D = this.state.data || {}, list = kind === 'decide' ? (D.decisions || []) : (D.topics || []), x = list.filter(function (y) { return y.id === id; })[0];
+    if (!x) return;
+    var note = toggleTodoLine(x.note, line, label); if (note == null) return;
+    var done = parseTodo(note).items.filter(function (t) { return t.line === line; })[0].done;
+    var apiOk = DEMO || (D.api || 0) >= 45;
+    if (!apiOk && kind === 'decide') { this.showToast('Google側の更新（版45）の後で押せます', null); return; }   /* 古い GAS では相談全体を送るしかなく、相手の直しを古い文で上書きしてしまう */
+    var revert = this.snapshot();
+    this.mutate(function (d) { (kind === 'decide' ? d.decisions : d.topics).forEach(function (y) { if (y.id === id) y.note = note; }); });
+    /* その1行だけを GAS がシートの今の文の上で書き換える（相手が別の行を押していても消えない。問い・答えには触らない）。
+       押した丸がその場で変わるので、トーストは出さない（失敗した時だけ send が知らせる） */
+    if (apiOk) this.send('toggleTodo', { kind: kind, id: id, line: line, label: label, done: done }, revert);
+    else this.send('saveTopic', { topic: { id: x.id, title: x.title, url: x.url || '', note: note, high: !!x.high } }, revert);
+  };
   App.prototype.saveTopic = function () {
     var e = this.state.editor, title = (e.title || '').trim(), url = (e.url || '').trim();
     if (url && !/^https?:\/\//.test(url)) url = 'https://' + url;
@@ -2373,6 +2520,25 @@
     return SHEET_POS + extra + 'background: var(--card); border-radius: var(--r-sheet) var(--r-sheet) 0 0; box-shadow: 0 -1px 0 var(--sep), 0 120px 0 0 var(--card); ' + SHEET_PAD + 'display: flex; flex-direction: column; gap: 12px; z-index: 40; transition: transform ' + (ease || '.5s var(--ease-sheet)') + '; ' + (open ? 'transform: translateY(0)' : 'transform: translateY(105%); visibility: hidden');
   }
 
+  /* やることのチェック（v143、持ち主「Todoにしたかったのにならない」。docs/talk.md）：相談・話題の説明の「- [ ] 名前」「- [x] 名前」の行を押せるチェック欄にする。
+     すぐ下の字下げした行（「  - …」）はその項目の補足。それ以外の文は今まで通り説明に出す。押すと説明の文の [ ]↔[x] だけを書き換えて保存する */
+  var TODO_RE = /^\s*[-*]\s*\[( |x|X)\]\s*(.*)$/;
+  function parseTodo(note) {
+    var lines = String(note || '').replace(/\r/g, '').split('\n'), items = [], rest = [], cur = null;
+    lines.forEach(function (ln, i) {
+      var m = ln.match(TODO_RE);
+      if (m) { cur = { line: i, done: m[1] !== ' ', label: m[2].trim(), sub: [] }; items.push(cur); return; }
+      if (cur && /^\s{2,}\S/.test(ln)) { cur.sub.push(ln.trim().replace(/^[-*]\s+/, '')); return; }
+      cur = null; rest.push(ln);
+    });
+    return { items: items, rest: items.length ? rest.join('\n').replace(/\n{3,}/g, '\n\n').trim() : String(note || '') };
+  }
+  function toggleTodoLine(note, line, label) {
+    var lines = String(note || '').replace(/\r/g, '').split('\n'), ln = lines[line] || '', m = ln.match(TODO_RE);
+    if (!m || (label != null && m[2].trim() !== label)) return null;   /* 読み直しで行がずれていたら押さない */
+    lines[line] = ln.replace(/\[( |x|X)\]/, m[1] === ' ' ? '[x]' : '[ ]');
+    return lines.join('\n');
+  }
   App.prototype.renderVals = function () {
     var marks = this.state.marks || {};
     var self = this;
@@ -2684,7 +2850,7 @@
       })
     };
     var topics = (D.topics || []).filter(function (t) { return t.high; }).concat((D.topics || []).filter(function (t) { return !t.high; })).map(function (t) {
-      return { isNew: !!marks['topics:' + t.id], newLabel: (marks['topics:' + t.id] || {}).r || '新着', title: t.title, note: t.note, more: moreOf('topics', t.id), titleStyle: clamp(2, 'font-size: var(--t-body); font-weight: 700; line-height: 1.4'), noteStyle: clamp(5, 'font-size: var(--t-foot); color: var(--label); line-height: 1.6'), url: t.url, hasUrl: !!t.url, date: t.date || '', editing: !!st.topicEdit, open: function () { self.openTopic(t); },
+      return { isNew: !!marks['topics:' + t.id], newLabel: (marks['topics:' + t.id] || {}).r || '新着', title: t.title, note: self.todoVM('topics', t).rest, todo: self.todoVM('topics', t, false), more: moreOf('topics', t.id), titleStyle: clamp(2, 'font-size: var(--t-body); font-weight: 700; line-height: 1.4'), noteStyle: clamp(parseTodo(t.note).items.length ? 2 : 5, 'font-size: var(--t-foot); color: var(--label); line-height: 1.6'), url: t.url, hasUrl: !!t.url, date: t.date || '', editing: !!st.topicEdit, open: function () { self.openTopic(t); },
         archive: function () { self.archiveTopic(t, true); },
         high: !!t.high, highLabel: t.high ? '優先度 高' : '優先度を高く', highPressed: t.high ? 'true' : 'false', toggleHigh: function () { self.toggleTopicHigh(t); },
         highBtnStyle: 'flex-shrink: 0; min-height: 32px; padding: 0 10px; border-radius: var(--r-chip); border: none; cursor: pointer; font-size: var(--t-cap); font-weight: 700; ' + (t.high ? 'background: #FFFFFF; color: #1D1D1F' : 'background: rgba(255,255,255,.22); color: #FFFFFF'),
@@ -2705,6 +2871,7 @@
     var myTurnOf = function (x) { return x.state !== '決まった' && !(me1 ? x.a1 : x.a2) && x.c !== (me1 ? '1' : '2') ? 0 : 1; };
     var decisions = (D.decisions || []).slice().sort(function (a, b) { return (a.state === '決まった') - (b.state === '決まった') || myTurnOf(a) - myTurnOf(b) || ((a.due || '9') < (b.due || '9') ? -1 : 1); }).map(function (x) {
       var decided = x.state === '決まった';
+      var tdv = self.todoVM('decide', x, false, decided), tdRest = String(tdv.rest || ''), tdLong = tdv.has ? (tdRest.length > 40 || tdRest.split('\n').length > 2) : (tdRest.length > 70 || tdRest.split('\n').length > 3);   /* やることがある時は説明を2行に（v143、UX） */
       var tone = TOPIC_TONES[hashIdx(x.id || x.q, TOPIC_TONES.length)];   /* 上の帯と、下の薄い色（v73） */
       var mine = me1 ? x.a1 : x.a2;
       var both = !!x.a1 && x.a1 === x.a2 && x.a1 !== '話したい', mineIsSender = x.c === (me1 ? '1' : '2'), canDec = !!self.decideAns(x);
@@ -2742,7 +2909,7 @@
         dDraft: dr['d:' + x.id] || '', setD: function (ev) { var m = Object.assign({}, self.state.decDraft || {}); m['d:' + x.id] = ev.target.value; self.setState({ decDraft: m }); },
         decideW: function () { self.decideNow(x, false, dr['d:' + x.id]); },
         turn: myTurnOf(x) === 0 && !x.arch,   /* 「あなたの番」の数に入る相談（タブの数字・ホームの「あなたの番」と同じ決め方） */
-        isNew: !!marks['decide:' + x.id], showNew: !!marks['decide:' + x.id] && !(myTurnOf(x) === 0 && !x.arch), newFlag: marks['decide:' + x.id] ? '1' : '0', newLabel: (marks['decide:' + x.id] || {}).r || '新着', more: Object.assign(moreOf('decide', x.id), { label: '詳細を見る' }), qStyle: clamp(2, 'font-size: var(--t-body); font-weight: 700; line-height: 1.45'), noteStyle: (function () { var lg = String(x.note || '').length > 70 || String(x.note || '').split('\n').length > 3, o = !!(st.decNoteOpen || {})[x.id]; return lg && !o ? clamp(3, 'margin: 0; font-size: var(--t-foot); color: var(--label); line-height: 1.6; white-space: pre-wrap') : 'margin: 0; font-size: var(--t-foot); color: var(--label); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere'; })(), noteOpenAria: (st.decNoteOpen || {})[x.id] ? 'true' : 'false', noteLong: String(x.note || '').length > 70 || String(x.note || '').split('\n').length > 3, noteLabel: (st.decNoteOpen || {})[x.id] ? '閉じる ⌃' : '説明を全部読む ⌄', noteToggle: function () { var m = Object.assign({}, self.state.decNoteOpen || {}); if (m[x.id]) delete m[x.id]; else m[x.id] = true; self.setState({ decNoteOpen: m }); }, q: x.q, note: x.note, hasNote: !!x.note, due: dueLabel(x.due), hasDue: !!x.due && !decided, decided: decided, open: !decided, decidedText: x.decided, viaLabel: self.viaLabel(x), opts: opts, waiting: waiting,
+        isNew: !!marks['decide:' + x.id], showNew: !!marks['decide:' + x.id] && !(myTurnOf(x) === 0 && !x.arch), newFlag: marks['decide:' + x.id] ? '1' : '0', newLabel: (marks['decide:' + x.id] || {}).r || '新着', more: Object.assign(moreOf('decide', x.id), { label: '詳細を見る' }), qStyle: clamp(2, 'font-size: var(--t-body); font-weight: 700; line-height: 1.45'), noteStyle: (function () { var lg = tdLong, o = !!(st.decNoteOpen || {})[x.id]; return lg && !o ? clamp(tdv.has ? 2 : 3, 'margin: 0; font-size: var(--t-foot); color: var(--label); line-height: 1.6; white-space: pre-wrap') : 'margin: 0; font-size: var(--t-foot); color: var(--label); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere'; })(), noteOpenAria: (st.decNoteOpen || {})[x.id] ? 'true' : 'false', noteLong: tdLong, noteLabel: (st.decNoteOpen || {})[x.id] ? '閉じる ⌃' : '説明を全部読む ⌄', noteToggle: function () { var m = Object.assign({}, self.state.decNoteOpen || {}); if (m[x.id]) delete m[x.id]; else m[x.id] = true; self.setState({ decNoteOpen: m }); }, q: x.q, note: tdRest, todo: tdv, hasNote: !!tdRest.trim(), due: dueLabel(x.due), hasDue: !!x.due && !decided, decided: decided, open: !decided, decidedText: x.decided, viaLabel: self.viaLabel(x), opts: opts, waiting: waiting,
         comments: (function () {
           var all = (D.replies || []).filter(function (r) { return r.target === 'decide:' + x.id; }).sort(function (a, b) { return a.at - b.at; });
           var tops = all.filter(function (r) { return !r.parent || !all.some(function (p) { return p.id === r.parent; }); });
@@ -2835,7 +3002,7 @@
         goLabel: planned ? (gd.getMonth() + 1) + '/' + gd.getDate() + '（' + DOWS[gd.getDay()] + '）に行く' : '',
         days: wkDays.map(function (w) { return { label: w.label + 'に行く', pick: function () { self.planOuting(x, w.ymd); } }; }),
         unplan: function () { self.planOuting(x, ''); }, edit: function () { self.openOuting(x); }, muse: function () { self.openMuse('outing', x); },
-        likeStyle: 'min-height: 44px; padding: 0 16px; border-radius: var(--r-btn); font-size: var(--t-sub); font-weight: 700; cursor: pointer; border: none; ' + (mineLike ? 'background: var(--accent-bg); color: #FFFFFF' : 'background: var(--accent-soft); color: var(--accent)'),
+        likeStyle: 'min-height: 44px; padding: 0 16px; border-radius: var(--r-btn); font-size: var(--t-sub); font-weight: 700; cursor: pointer; border: none; ' + (mineLike ? 'background: var(--accent-bg); color: var(--on-accent)' : 'background: var(--accent-soft); color: var(--accent)'),
         cardStyle: 'flex-shrink: 0; width: var(--w-slide); scroll-snap-align: start; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: var(--r-card); background: ' + (planned ? 'var(--done-soft)' : 'var(--card)') };
     });
 
@@ -2952,7 +3119,7 @@
       } else if (E.kind === 'topic') {
         ed.highPressed = E.high ? 'true' : 'false'; ed.highStyle = pill(!!E.high) + '; align-self: flex-start';
         ed.toggleHigh = function () { self.editSet('high', !self.state.editor.high); };
-        ed.topicNew = !!E.isNew; ed.topicOld = !E.isNew;
+        ed.topicNew = !!E.isNew; ed.topicOld = !E.isNew; ed.topicNoteMax = (DEMO || ((self.state.data || {}).api || 0) >= 45) ? 2000 : 200;   /* GAS 45 から説明は2000字 */
         ed.toArchivePressed = E.toArchive ? 'true' : 'false'; ed.toArchiveStyle = pill(!!E.toArchive) + '; align-self: flex-start';
         ed.toggleToArchive = function () { self.editSet('toArchive', !self.state.editor.toArchive); };
         ed.archiveNow = function () { var tt = ((self.state.data || {}).topics || []).filter(function (x) { return x.id === E.id; })[0]; if (tt) self.archiveTopic(tt, true); };
@@ -3092,6 +3259,7 @@
        アクション（次の一手）のある物を上に出し、未読の印と下のタブの数字はそれだけに付ける。テーマの情報は下に小さく。8日より前は「過去の分」へ */
     var R0 = st.research, rs = { ok: false, hasMsg: false, msg: '', updatedLabel: '', hasChips: false, chips: [], acts: [], infos: [], picks: [], hasPicks: false, hasActs: false, hasInfos: false, hasUnread: false, unread: 0, asks: [], hasAsks: false, waiting: 0, askHead: '',
       infoMore: { show: false, label: '', go: function () {} }, past: { show: false, open: false, expanded: 'false', label: '', items: [], toggle: function () {}, more: { show: false, label: '', go: function () {} } }, reload: function () {}, readAll: function () {} };
+    self._rsDetailCard = null;   /* 判断の材料のシート：今の一覧に残っているカードだけを開く（消えた物・前の人の物を残さない） */
     if (D.canResearch) {
       rs.reload = function () { if (!self._rsRun) self.loadResearch(true); USAGE.add('act:research_reload'); };
       /* 判断待ち（種類「判断」）：夜の見直しが出した「やる？」を、やる／やらない／保留＋一言で返す。ほかの一覧には混ぜない */
@@ -3133,11 +3301,13 @@
           USAGE.add('act:ask_' + ({ 'やる': 'do', 'やらない': 'no', '保留': 'hold' }[a] || 'x'));
         };
         var btn = function (a, main) { var on = an.a === a; return { label: a, go: function () { send(a); }, pressed: on ? 'true' : 'false',
-          style: 'flex: 1; min-height: 44px; border-radius: var(--r-btn); border: none; font-size: var(--t-sub); font-weight: 700; cursor: pointer; ' + (main ? 'background: var(--accent-bg); color: #FFFFFF' : 'background: var(--fill); color: var(--label)') }; };
+          style: 'flex: 1; min-height: 44px; border-radius: var(--r-btn); border: none; font-size: var(--t-sub); font-weight: 700; cursor: pointer; ' + (main ? 'background: var(--accent-bg); color: var(--on-accent)' : 'background: var(--fill); color: var(--label)') }; };
+        if (st.rsDetail === x.id) self._rsDetailCard = { x: x, btn: btn, an: an, meta: [rThemeLabel0(x.theme), md].filter(String).join('・') };
         return { id: x.id, title: x.title, meta: [rThemeLabel0(x.theme), md].filter(String).join('・'), act: act, hasAct: !!act, body: x.body, hasBody: !!x.body,
+          hasDetail: !!x.detail, openDetail: function () { self.setState({ rsDetail: x.id }); USAGE.add('act:ask_detail'); },
           url: /^https:\/\//.test(x.url || '') ? x.url : '', hasUrl: /^https:\/\//.test(x.url || ''),
           wait: !done, done: done, ansLabel: an.a ? an.a + (an.at ? '・' + Number(String(an.at).slice(5, 7)) + '/' + Number(String(an.at).slice(8, 10)) : '') : '', ansNote: an.note || '', hasAnsNote: !!an.note,
-          open: open, expanded: open ? 'true' : 'false', moreLabel: open ? '閉じる' : (x.body ? '詳細とひとこと' : 'ひとことを書く'),
+          open: open, expanded: open ? 'true' : 'false', moreLabel: open ? '閉じる' : (x.detail ? 'ひとことを書く' : (x.body ? '詳細とひとこと' : 'ひとことを書く')),
           more: function () { var o = Object.assign({}, self.state.rsOpen || {}); if (o[x.id]) delete o[x.id]; else o[x.id] = 1; self.setState({ rsOpen: o }); },
           note: rNotes[x.id] != null ? rNotes[x.id] : (an.note || ''),
           setNote: function (ev) { var n = Object.assign({}, self.state.rsAskNote || {}); n[x.id] = ev.target.value; self.setState({ rsAskNote: n }); },
@@ -3170,7 +3340,7 @@
         var cnt = rAll.filter(function (x) { return inT(x) && rUnread(x); }).length, live = c.id === '_pick' || rAll.some(function (x) { return inT(x) && rLive(x); });
         return { label: c.label, count: cnt, hasCount: cnt > 0, pressed: on ? 'true' : 'false', aria: c.label + (cnt ? '（未読 ' + cnt + '件）' : ''),
           pick: function () { self.setState({ rsTheme: c.id, rsOpen: {}, rsInfoAll: false, rsPastOpen: false, rsPastAll: false }); USAGE.add('act:research_theme'); },
-          style: 'flex-shrink: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: var(--r-chip); border: none; font-size: var(--t-sub); font-weight: 700; cursor: pointer; transition: background .2s, color .2s; ' + (on ? 'background: var(--accent-bg); color: #FFFFFF' : 'background: var(--card); color: ' + (live ? 'var(--label)' : 'var(--label2)')),
+          style: 'flex-shrink: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: var(--r-chip); border: none; font-size: var(--t-sub); font-weight: 700; cursor: pointer; transition: background .2s, color .2s; ' + (on ? 'background: var(--accent-bg); color: var(--on-accent)' : 'background: var(--card); color: ' + (live ? 'var(--label)' : 'var(--label2)')),
           countStyle: 'min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: var(--r-btn); display: inline-flex; align-items: center; justify-content: center; font-size: var(--t-cap); ' + (on ? 'background: rgba(255,255,255,.2)' : 'background: var(--accent-soft); color: var(--accent)') };
       });
       var rFl = rTheme === 'all' ? rAll : rAll.filter(function (x) { return x.theme === rTheme; });
@@ -3345,7 +3515,7 @@
       gl.noBig = !gl.hasBig; gl.hasSmalls = gl.smalls.length > 0; gl.canAddSmall = gl.smalls.length < 3;
       var gChecks = G0.data.checks || [], gThis = gChecks.filter(function (c) { return c.week === gWeek; })[0] || { week: gWeek, fun: 0, push: '', rest: '', note: '' };
       var gPick = function (v, cur, patch, label) { var on = cur === v; return { label: label || String(v), pressed: on ? 'true' : 'false', go: function () { self.saveCheck(gWeek, patch); },
-        style: 'flex: 1; min-height: 44px; border-radius: var(--r-btn); border: none; font-size: var(--t-sub); font-weight: 700; cursor: pointer; ' + (on ? 'background: var(--accent-bg); color: #FFFFFF' : 'background: var(--fill); color: var(--label)') }; };
+        style: 'flex: 1; min-height: 44px; border-radius: var(--r-btn); border: none; font-size: var(--t-sub); font-weight: 700; cursor: pointer; ' + (on ? 'background: var(--accent-bg); color: var(--on-accent)' : 'background: var(--fill); color: var(--label)') }; };
       gl.check = { title: '今週の振り返り（' + Number(gWeek.slice(5, 7)) + '/' + Number(gWeek.slice(8, 10)) + 'の週）',
         funs: [1, 2, 3, 4, 5].map(function (n) { return gPick(n, gThis.fun, { fun: n }); }),
         push: ['はい', 'いいえ'].map(function (v) { return gPick(v, gThis.push, { push: v }); }),
@@ -3374,7 +3544,7 @@
       return {
         label: g.label, count: cnt, pressed: on ? 'true' : 'false',
         pick: function () { self.setState({ goal: g.id, newsOpen: {}, goalAnim: (self.state.goalAnim || 0) + 1 }); },
-        style: 'flex-shrink: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: var(--r-chip); border: none; font-size: var(--t-sub); font-weight: 700; cursor: pointer; transition: background .2s, color .2s; ' + (on ? 'background: var(--accent-bg); color: #FFFFFF' : 'background: var(--card); color: var(--label)'),
+        style: 'flex-shrink: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: var(--r-chip); border: none; font-size: var(--t-sub); font-weight: 700; cursor: pointer; transition: background .2s, color .2s; ' + (on ? 'background: var(--accent-bg); color: var(--on-accent)' : 'background: var(--card); color: var(--label)'),
         countStyle: 'min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: var(--r-btn); display: inline-flex; align-items: center; justify-content: center; font-size: var(--t-cap); ' + (on ? 'background: rgba(255,255,255,.2)' : 'background: var(--fill); color: var(--label2)')
       };
     });
@@ -3869,15 +4039,35 @@
       closeFb: function () { self.setState({ fbOpen: false }); },
       sendFb: function () { self.sendFeedback(); },
       fbBackdropStyle: backdrop(st.fbOpen), fbSheetStyle: sheetStyle(st.fbOpen, ''),
+      /* 判断の材料（API 44 の「詳細」）：カードの「判断の材料を読む」で全画面に近いシートで読み、その場で返事もできる */
+      rd: (function () {
+        var c = st.rsDetail && self._rsDetailCard && self._rsDetailCard.x.id === st.rsDetail ? self._rsDetailCard : null, x = c ? c.x : null;
+        var blocks = [];
+        if (x) String(x.detail || '').split(/\r?\n/).forEach(function (ln) {
+          var t = ln.replace(/\s+$/, ''); if (!t.trim()) return;
+          var h = /^#{1,3}\s+/.test(t), li = /^\s*[-・*]\s+/.test(t), tx = t.replace(/^#{1,3}\s+/, '').replace(/^\s*[-・*]\s+/, '');
+          var url = /^https:\/\/\S+$/.test(tx.trim()) ? tx.trim() : '';
+          blocks.push({ isH: h, isLi: li && !url, isP: !h && !li && !url, isUrl: !!url, text: tx, url: url });
+        });
+        var an = c ? (c.an || {}) : {};
+        /* 返事をしたら、押した状態を少し見せてから閉じる（動きを減らす時はすぐ） */
+        var shut = function (b) { var go = b.go; b.go = function () { go(); setTimeout(function () { self.setState({ rsDetail: null }); }, REDUCE() ? 0 : 300); }; return b; };
+        return { open: !!x, title: x ? x.title : '', meta: x ? c.meta : '', blocks: blocks,
+          hasUrl: !!(x && /^https:\/\//.test(x.url || '')), url: x && /^https:\/\//.test(x.url || '') ? x.url : '',
+          answered: !!an.a, ansLabel: an.a ? '返事：' + an.a : '',
+          bDo: x ? shut(c.btn('やる', true)) : null, bNo: x ? shut(c.btn('やらない', false)) : null, bHold: x ? shut(c.btn('保留', false)) : null,
+          close: function () { self.setState({ rsDetail: null }); } };
+      })(),
+      rdBackdropStyle: backdrop(!!(st.rsDetail && self._rsDetailCard)), rdSheetStyle: sheetStyle(!!(st.rsDetail && self._rsDetailCard), 'max-height: 92vh; overflow-y: auto; '),
       dt: (function () {
         var x = st.detail;
-        if (!x) return { open: false, title: '', body: '', meta: '', kindLabel: '', hasUrl: false, url: '', lines: [], files: [], hasFiles: false, replies: [], empty: true, canReply: false, ctaLabel: '', hasCta: false, cta: function () {} };
+        if (!x) return { open: false, todo: { has: false, items: [] }, title: '', body: '', meta: '', kindLabel: '', hasUrl: false, url: '', lines: [], files: [], hasFiles: false, replies: [], empty: true, canReply: false, ctaLabel: '', hasCta: false, cta: function () {} };
         var KL = { topics: '話題', decide: 'ふたりで決めること', diary: '今日の日記', weekend: 'お出かけの候補', news: 'ニュース', deadline: '期限があるもの' };
         var find = function (list) { return (list || []).filter(function (y) { return String(y.id) === String(x.id); })[0]; };
-        var it = null, title = '', body = '', meta = '', url = '', lines = [], cta = null, dfiles = [];
-        if (x.kind === 'topics' && (it = find(D.topics))) { title = it.title; body = it.note; url = it.url; meta = it.date || ''; cta = ['直す・消す', function () { self.setState({ detail: null }); self.openTopic(it); }]; }
+        var it = null, title = '', body = '', meta = '', url = '', lines = [], cta = null, dfiles = [], dtodo = { has: false, items: [] };
+        if (x.kind === 'topics' && (it = find(D.topics))) { title = it.title; body = parseTodo(it.note).rest; dtodo = self.todoVM('topics', it, true); url = it.url; meta = it.date || ''; cta = ['直す・消す', function () { self.setState({ detail: null }); self.openTopic(it); }]; }
         if (x.kind === 'decide' && (it = find(D.decisions))) {
-          title = it.q; body = it.note; meta = it.due ? dueLabel(it.due) + 'まで' : '';
+          title = it.q; body = parseTodo(it.note).rest; dtodo = self.todoVM('decide', it, true); meta = it.due ? dueLabel(it.due) + 'まで' : '';
           lines = it.type === 'write' ? [names[0] + '：' + (it.a1 || 'まだ書いていません'), names[1] + '：' + (it.a2 || 'まだ書いていません')] : (it.options && it.options.length ? it.options : ['賛成', '反対']).map(function (o) { var w = []; if (it.a1 === o) w.push(names[0]); if (it.a2 === o) w.push(names[1]); return o + (w.length ? '　← ' + w.join('・') : ''); });
           if (it.state === '決まった') lines.push('決まった：' + it.decided);
           dfiles = self.attachVM(it.files);
@@ -3899,7 +4089,7 @@
             reply: function () { self.setState({ replyTo: { id: r.id, who: r.who } }); setTimeout(function () { var el = document.getElementById('reply-input'); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } }, 60); },
             style: 'display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border-radius: var(--r-card); ' + (child ? 'margin-left: 24px; border-left: 3px solid var(--sep); ' : '') + (mine ? 'background: var(--fill)' : 'background: var(--attn-soft)') };
         });
-        return { open: true, kindLabel: KL[x.kind] || '', title: it ? title : '（見つかりません。消されたかもしれません）', body: body || '', hasBody: !!body, meta: meta, hasMeta: !!meta, url: url || '', hasUrl: !!url,
+        return { open: true, todo: dtodo, kindLabel: KL[x.kind] || '', title: it ? title : '（見つかりません。消されたかもしれません）', body: body || '', hasBody: !!body, meta: meta, hasMeta: !!meta, url: url || '', hasUrl: !!url,
           lines: lines.map(function (l) { return { text: l }; }), hasLines: lines.length > 0, files: dfiles, hasFiles: dfiles.length > 0, replies: rs, empty: rs.length === 0, canReply: !!it,
           hasCta: !!cta, ctaLabel: cta ? cta[0] : '', cta: cta ? cta[1] : function () {} };
       })(),
@@ -3939,13 +4129,13 @@
           var col = self.person(nm).ink;
           return {
             name: nm, count: c + ' / ' + list.length, nameStyle: 'color: ' + inkText(col),
-            barStyle: 'height: 100%; border-radius: var(--r-chip); background: ' + col + '; transition: width .6s cubic-bezier(.2,.8,.2,1); width: ' + (list.length ? c / list.length * 100 : 0) + '%'
+            barStyle: 'height: 100%; border-radius: var(--r-chip); background: ' + col + '; transition: width .5s cubic-bezier(.2,.8,.2,1); width: ' + (list.length ? c / list.length * 100 : 0) + '%'
           };
         });
         return {
           pct: p, count: dn + ' / ' + tot, message: msg,
           aria: '今日の担当 ' + tot + '件のうち ' + dn + '件完了（' + p + '%）',
-          ringStyle: 'stroke: ' + ring + '; stroke-width: 11; stroke-linecap: round; stroke-dasharray: ' + circ.toFixed(2) + '; stroke-dashoffset: ' + (circ * (1 - p / 100)).toFixed(2) + '; transition: stroke-dashoffset .7s cubic-bezier(.2,.8,.2,1), stroke .4s',
+          ringStyle: 'stroke: ' + ring + '; stroke-width: 11; stroke-linecap: round; stroke-dasharray: ' + circ.toFixed(2) + '; stroke-dashoffset: ' + (circ * (1 - p / 100)).toFixed(2) + '; transition: stroke-dashoffset .5s cubic-bezier(.2,.8,.2,1), stroke .4s',
           people: people
         };
       })(),
@@ -4777,7 +4967,7 @@
         outings: [{ id: 'o1', name: '見本：近くの公園', kind: '公園', date: '', place: '', url: '', note: '芝生が広い', like1: false, like2: true, state: '候補', go: '' }],
         weather: { place: '', code: 1, now: 15, max: 18, min: 9, pop: 20 }, streak: 3,
         topicsArchived: [{ id: 't0', title: '見本：去年の旅のしおり', url: 'https://example.com/old', note: '終わった旅行のリンク', date: '10/02' }],
-        topics: [{ id: 't1', title: '見本：旅のしおり', url: 'https://example.com', note: '持ち物と1日ずつの予定', date: '11/19' }, { id: 't2', title: '見本：年末の帰省の相談', url: '', note: '見本の長い文です。12/28の夕方に出て、実家に2泊する案。新幹線は混むので、車で行くなら途中で1回休む。おみやげは前の日に買う。ふたりの昼寝の時間に合わせて出発したい。帰りは12/30の午前。大掃除は帰ってからにするか、出る前に半分だけ済ませるか、決めたい。年賀状は今年は写真入りにする？', date: '11/20' }],
+        topics: [{ id: 't1', title: '見本：旅のしおり', url: 'https://example.com', note: '持ち物と1日ずつの予定\n- [x] 見本：宿を予約\n  - 見本の宿・2泊\n- [ ] 見本：レンタカーを予約\n- [ ] 見本：子どもの着替えを詰める\n- [x] 見本：犬の預け先を決める\n- [ ] 見本：おむつを買う\n- [ ] 見本：充電器を入れる', date: '11/19' }, { id: 't2', title: '見本：年末の帰省の相談', url: '', note: '見本の長い文です。12/28の夕方に出て、実家に2泊する案。新幹線は混むので、車で行くなら途中で1回休む。おみやげは前の日に買う。ふたりの昼寝の時間に合わせて出発したい。帰りは12/30の午前。大掃除は帰ってからにするか、出る前に半分だけ済ませるか、決めたい。年賀状は今年は写真入りにする？', date: '11/20' }],
         replies: [{ id: 'r0', target: 'notes:n1', who: 'とと', at: Date.now() - 1200e3, text: '見本の返信：了解、今夜カバンに入れておきます。' }, { id: 'r1', target: 'topics:t2', who: 'まま', at: Date.now() - 1800e3, text: '見本のコメント：出る前に半分だけ大掃除がいいと思う。' }],
         stock: [{ id: 'kdemo1', name: '洗濯洗剤', cat: 'ドラッグストア', state: 'そろそろ', at: ymd(new Date(Date.now() - 2 * 864e5)), by: 'まま', note: '' }, { id: 'kdemo2', name: 'トイレットペーパー', cat: 'ドラッグストア', state: 'ある', at: ymd(new Date(Date.now() - 9 * 864e5)), by: 'とと', note: '' }, { id: 'kdemo3', name: '犬のごはん', cat: 'ネット', state: 'ある', at: ymd(new Date(Date.now() - 4 * 864e5)), by: 'とと', note: '' }],   /* 見本（架空） */
         chores: (function () { var dd0 = function (n) { return ymd(new Date(Date.now() + n * 864e5)); };
@@ -4814,7 +5004,7 @@
             { id: 'rdemo4', date: rd(0), kind: 'ニュース', theme: '1 健康', title: '見本：テーマの情報（アクションなし）', body: '見本の要点です。読むだけの情報。', act: '', url: 'https://example.com/research4', from: '見本通信' },
             { id: 'rdemo5', date: rd(2), kind: 'ニュース', theme: '4 仕事', title: '見本：もう1つのテーマの情報', body: '', act: '', url: '', from: '' },
             { id: 'rdemo6', date: rd(12), kind: '調べもの', theme: '4 仕事', title: '見本：12日前の調べもの', body: '見本の要点です。', act: '', url: '', from: '夜の調べもの' },
-            { id: 'rdemoask1aaa', date: rd(0), kind: '判断', theme: '1 健康', title: '見本：直す——夜の片づけの時刻を決める', body: 'なぜ今か：見本の理由です。\n事実と推測を分けて書く欄。', act: '見本：明日の朝、時刻を1つ決める（AI案）', url: '', from: '統括レビュー' },
+            { id: 'rdemoask1aaa', date: rd(0), kind: '判断', theme: '1 健康', title: '見本：直す——夜の片づけの時刻を決める', detail: '## 推奨（AI案）と理由\n見本：やる。15分で済み、寝る時刻が平均20分早まる見込みです（推測）。\n## 何の話か\n見本：夜の片づけが毎晩ずれ込み、寝る時刻が遅くなっている話です。\n## なぜ今決めるか\n見本：来週から朝が早くなるため、今週のうちに夜の流れを決めたいからです。\n## 「やる」を押すと\n- 見本：毎晩21時に片づけの担当が「今日の流れ」に入ります\n## 「やらない」を押すと\n- 見本：今のまま。来週もう一度考えます\n## 出典\nhttps://example.com/', body: 'なぜ今か：見本の理由です。\n事実と推測を分けて書く欄。', act: '見本：明日の朝、時刻を1つ決める（AI案）', url: '', from: '統括レビュー' },
             { id: 'rdemoask2bbb', date: rd(0), kind: '判断', theme: '7 自由時間', title: '見本：広げる——近場の公園を1つ試す', body: '', act: '見本：週末の候補を1つ選ぶ（AI案）', url: '', from: '統括レビュー' },
             { id: 'rdemoask3ccc', date: rd(1), kind: '判断', theme: '2 お金', title: '見本：返事済みの判断', body: '', act: '', url: '', from: '統括レビュー' }
           ], answers: { rdemoask3ccc: { a: '保留', note: '見本：来週もう一度', at: rd(0) + ' 08:10' } } } }); }
