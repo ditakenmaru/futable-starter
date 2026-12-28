@@ -46,6 +46,24 @@
 - `gas-production` の Required reviewers を外さない
 - 鍵が漏れたかもと思ったら：https://myaccount.google.com/permissions でアプリ専用アカウントの「clasp」へのアクセスを外し、共通の準備4からやり直して Secret を入れ替える
 
+## A の鍵を、手伝う人のパソコンで作る時（自分のパソコンを持ち出せない時）
+立ち上げを手伝う人のパソコン（Windows の Git Bash）で、**一時フォルダ**に鍵を作る。手伝う人自身の clasp の鍵（`~/.clasprc.json`）は上書きしない。
+```
+ls -l ~/.clasprc.json 2>/dev/null          # 手伝う人の鍵の日時を控える（無ければ何も出ない）
+T=$(mktemp -d)
+USERPROFILE="$T" clasp login                # 開いたブラウザで、アプリ専用のアカウントを本人が選ぶ
+clip < "$T/.clasprc.json"                   # 中身をコピー → GitHub の Secret「CLASPRC_JSON」に貼る（ほかには貼らない）
+rm -rf "$T"                                 # すぐ消す
+ls -l ~/.clasprc.json 2>/dev/null          # 日時が最初と同じなら、手伝う人の鍵は無事
+```
+Mac なら `USERPROFILE` の代わりに `HOME="$T"`、`clip <` の代わりに `pbcopy <`。
+
+**後日、自分のパソコンで鍵を作り直す**（人のパソコンを通った鍵を使い続けないため。5分）
+1. アプリ専用のアカウントで https://myaccount.google.com/permissions を開き、「clasp」へのアクセスを削除する（当日の鍵が止まる。**必ず先に**。後にすると新しい鍵まで止まる）
+2. 自分のパソコンで共通の準備1・2のあと `clasp login`（アプリ専用のアカウント）
+3. GitHub の Secret `CLASPRC_JSON` を新しい中身で上書きする → パソコンの `.clasprc.json` を消す（B も使うなら残す）
+4. 「Actions」→「GAS を入れる」→「Run workflow」→ 承認 → 緑になれば完了
+
 ## B：パソコンでダブルクリック
 準備（1回）：
 1. このリポジトリをパソコンに置く：`git clone https://github.com/あなた/futable.git ~/Documents/futable && cd ~/Documents/futable`
